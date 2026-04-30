@@ -20,12 +20,16 @@ its own doc; earlier stages constrain later ones.
 - `docs/vision.md` — Why this should exist, what bet it makes.
 - `docs/strategy.md` — Form, scope, target users, phasing, success
   criteria, deferred scope.
-- `docs/discovery.md` — Placeholder. User and workflow catalog;
-  populate before requirements.
+- `docs/discovery.md` — User and workflow catalog (Draft 0.1,
+  self-discovery from the maintainer; assumptions labeled).
 - `docs/requirements.md` — Placeholder. Derived from discovery and
   strategy.
 - `docs/design.md` — Architecture, components, open design questions.
 - `docs/spike.md` — Phase 0 plan and kill criteria.
+- `docs/upstream-context.md` — Reference (not a cycle stage). What
+  the Warden inherits from `../workcell/`: invariants, threat model,
+  injection-policy patterns, command-surface conventions,
+  cross-repo discipline.
 
 When a question crosses stages, answer it at the earliest stage it
 affects, then propagate forward. Do not silently re-decide an upstream
