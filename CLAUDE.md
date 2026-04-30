@@ -9,10 +9,27 @@ capability layer for Workcell. It applies "approve the shape, then run" to
 the credential plane the way Workcell already applies it to the injection,
 publication, and runtime-mode planes.
 
-Today the repo holds vision and design docs only. No code yet.
+Today the repo holds staged design docs only. No code yet.
 
-- `docs/vision.md` — the load-bearing design doc. Read this before any
-  substantive change, suggestion, or scaffold.
+The Warden uses an explicit, staged development cycle. Each stage owns
+its own doc; earlier stages constrain later ones.
+
+- `docs/cycle.md` — the meta doc. Names the stages and current state.
+  **Read this first** to know which stage is load-bearing for any
+  question.
+- `docs/vision.md` — Why this should exist, what bet it makes.
+- `docs/strategy.md` — Form, scope, target users, phasing, success
+  criteria, deferred scope.
+- `docs/discovery.md` — Placeholder. User and workflow catalog;
+  populate before requirements.
+- `docs/requirements.md` — Placeholder. Derived from discovery and
+  strategy.
+- `docs/design.md` — Architecture, components, open design questions.
+- `docs/spike.md` — Phase 0 plan and kill criteria.
+
+When a question crosses stages, answer it at the earliest stage it
+affects, then propagate forward. Do not silently re-decide an upstream
+stage from a downstream doc.
 
 The Warden is a **peer repo** to Workcell, not a subdirectory. Workcell is
 an existing OSS project (`github.com/omkhar/workcell`) with its own release
