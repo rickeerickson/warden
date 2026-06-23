@@ -20,9 +20,11 @@ on the user's behalf.
 
 Today's options are bad. A long-lived broad credential in the cell defeats
 the boundary. Per-call human approval defeats autonomy and produces UAC
-fatigue. The space between — bounded autonomy — is empty.
+fatigue. The space between, bounded autonomy, is underserved: the
+primitives exist, but no toolchain packages a pre-approved capability
+shape as the consent unit.
 
-The warden fills that space.
+The warden aims at that space.
 
 > **Capability is exercised through purpose-built cells, each materialized
 > from a pack that defines its full shape — scope, TTL, tools, mounts,
@@ -115,8 +117,9 @@ present to approve.
 
 **The space between is the actual product.** Bounded autonomy: the agent
 operates freely, but only within capability shapes the operator approved
-beforehand. Nobody ships this today. Every existing solution sits at one
-of the two failure modes.
+beforehand. No mainstream coding-agent toolchain packages this as a
+first-class workflow today; existing tools sit at one of the two failure
+modes, or leave the operator to assemble the middle by hand.
 
 ### 2.2 Why per-call approval fails
 
@@ -152,9 +155,10 @@ great architecture for capability matching: the planner doesn't need
 filesystem write, the QA worker doesn't need GitHub access, the
 publication worker only needs to push.
 
-But every existing capability model assumes one agent, one credential set.
-Sub-agents inherit the parent's permissions, which means the publication
-sub-agent has the same access as the planner, which means the safety
+But mainstream coding-agent credential models assume one agent, one
+credential set. Sub-agents inherit the parent's permissions, which means
+the publication sub-agent has the same access as the planner, which
+means the safety
 story of the whole tree is gated on the weakest sub-agent. Per-call
 approval makes this strictly worse: ten sub-agents each generating
 prompts, no human can keep up.
@@ -170,16 +174,26 @@ the credential plane that matches.
 
 ### 2.5 The pain, said plainly
 
-Every team running coding agents at any scale has this problem. They're
-either accepting too much risk (option 1) or losing autonomy to fatigue
-(option 2). The third option doesn't exist in their toolchain. As
-agentic coding moves from individual experimentation to team workflows
-to autonomous agents, the gap gets worse, not better.
+The maintainer has this problem today: two coding agents in daily use
+with credential sprawl, and a responsible-disclosure workflow where the
+wrong default credential can push a PoC publicly instead of privately
+(see `docs/discovery.md`). That pain is real and validated at n=1.
+Whether other teams feel it strongly enough to adopt a new tool is **not
+yet shown**. Discovery is self-discovery, and external demand is an
+open assumption this project tests before committing to a build (see
+`docs/strategy.md` §8 and `docs/premise-test.md`).
 
-The pain the warden addresses is not "scoped credentials are nice to
-have." It is not "GitHub Apps are slightly better than PATs." It is:
-**bounded autonomy is impossible today, and it's increasingly the thing
-teams need.**
+The honest scope of the claim: bounded autonomy for local autonomous
+coding agents, especially orchestrated sub-agent trees, is
+**underserved** today, not impossible. Existing tooling (fine-grained
+GitHub App tokens, OIDC federation, devcontainers) already provides
+short-lived scoped credentials and isolation. What no toolchain packages
+is a pre-approved capability *shape* as the consent unit, so an
+orchestrator's sub-agent tree can run unattended with per-node least
+capability. The gap is packaging and the sub-agent topology, not a
+missing primitive. As agentic coding moves toward orchestrated
+multi-sub-agent workflows the gap plausibly widens, but that trajectory
+is a bet, not a measured trend.
 
 ---
 
@@ -195,11 +209,13 @@ runtime prompt cannot evaluate "should this specific call happen right
 now?" — they don't have the model's reasoning, they don't know the
 workspace state, they don't know what the next ten calls will be.
 
-If that bet is wrong — if shape-time review proves too abstract for
+If that bet is wrong, if shape-time review proves too abstract for
 operators to do well, or if shape drift in practice means the approved
-shape stops matching reality — the project fails. If the bet is right,
-the Workcell + Warden pair is the only credible substrate for autonomous
-coding agents that teams will actually trust.
+shape stops matching reality, the project fails. If the bet is right,
+the Workcell + Warden pair is a credible substrate for autonomous
+coding agents. Whether teams beyond the maintainer adopt it is the open
+demand question, not settled by this bet (see §2.5 and
+`docs/premise-test.md`).
 
 ---
 

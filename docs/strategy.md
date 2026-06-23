@@ -153,10 +153,27 @@ feature that makes scoped credentials ergonomic? The answer was probably
 yes, but the feature was solving the wrong problem.
 
 This project asks: do we spend 3–6 months building a capability layer
-that makes **bounded autonomy** possible?
+that makes **bounded autonomy** ergonomic for orchestrated coding
+agents?
 
 **Recommendation:** Greenlight Phase 0 (the 2–3 week spike) on the strict
-basis that it is a kill-or-commit decision point. If the spike validates,
-commit Phase 1 with a 12-week ceiling. If the spike reveals structural
-problems (handoff complexity, latency, tool-subsetting difficulty), drop
-the project and revisit when conditions change.
+basis that it is a kill-or-commit decision point for the architecture's
+*structural feasibility* (handoff, latency, tool-subsetting). It does
+not test the consent bet itself (shape-time review quality, shape drift,
+per `docs/vision.md` §3) or demand; those are separate validations. If
+the spike reveals structural problems, drop the project and revisit when
+conditions change. If the spike validates, **do not yet commit Phase 1.**
+
+**Demand-validation gate (before Phase 1).** The spike tests whether the
+architecture works, not whether anyone outside the maintainer will adopt
+it. A premise stress-test (`docs/premise-test.md`) found the demand for
+the broad claim is asserted, not shown: discovery is n=1 self-discovery
+and every external pull is an untested assumption. Before committing the
+8–12 week Phase 1 build, run a cheap external demand probe: interview
+3–5 Workcell adopters about their real credential posture (do they
+accept long-lived broad credentials, or hit approval fatigue?) and
+confirm at least a few would choose this over fine-grained tokens or
+host-side ops. Dogfooding value at n=1 justifies the spike and a
+maintainer-only tool; it does not justify a peer-repo build for a market
+that has not been shown. If the probe comes back empty, build only what
+the maintainer's own flow needs, or shelve.
