@@ -5,8 +5,9 @@ implementation. Results are recorded in `docs/spike-results.md`.
 
 | Script | Spike step | Needs | Status |
 |---|---|---|---|
-| `step1-handoff.sh` | 1 | git | ran (plain/submodule/shallow; LFS blocked, no git-lfs) |
+| `step1-handoff.sh` | 1 | git | ran (plain/submodule/shallow) |
 | `step1c-submodule-hostside.sh` | 1 (A/B) | git | ran |
+| `step1-lfs.sh` | 1 (LFS) | git, git-lfs | ran (bundle carries pointer only) |
 | `step23-latency-image.sh` | 2, 3 | docker | ran |
 | `step5-inspection.sh` | 5 | git | ran (TOCTOU + allowlist + size all caught) |
 | `step4-mint.sh` | 4 | openssl, curl, jq, a GitHub App | pending `docs/spike-github-app-setup.md` |

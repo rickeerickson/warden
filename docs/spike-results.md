@@ -1,9 +1,10 @@
 # Spike results — Workcell Warden Phase 0
 
 > **Stage:** Spike evidence (see `docs/spike.md` §4).
-> **Status:** In progress. Structural kill criteria (1-3) and the warden
-> inspection/hash-binding control (Step 5) executed locally;
-> GitHub-App-gated steps (mint, end-to-end, orchestration) pending.
+> **Status:** Structural spike complete. All three kill criteria (Steps
+> 1-3, all four KC1 repo shapes) and the warden inspection/hash-binding
+> control (Step 5) executed locally with no kill firing. Only the
+> GitHub-App-gated steps (mint, end-to-end, orchestration) remain.
 > **Date:** 2026-06-23.
 
 This doc captures real evidence from executing `docs/spike.md`. The three
@@ -30,7 +31,7 @@ three repo shapes.
 | **Plain** single-module | ref tip + tree match | ref tip + tree match | both correct |
 | **Submodule** superproject | carries gitlink, **not** child objects | carries gitlink, **not** child objects | wash; both need the child handled separately |
 | **Shallow** clone | bundle creates with no error but **fails to clone** (`remote did not send all necessary objects`) | n/a (host has full history) | bundle silently broken from shallow source |
-| **git-LFS** | not run | not run | **BLOCKED: git-lfs not installed** |
+| **git-LFS** | carries the 132-byte **pointer only**, not the 1 MB blob (bundle is 1144 bytes); `git lfs pull` can't recover it | pushes pointers only unless `git lfs push` hits the LFS server | wash; blob lives on the LFS server, not in either transport |
 
 Findings:
 
@@ -51,9 +52,14 @@ Findings:
   and only surfaces at restore. Mitigation: the coding cell must hold a
   complete history before bundling, or the warden must detect shallow
   state and refuse.
-- **LFS is untested.** `git-lfs` is not installed in this environment,
-  so the pointer-vs-blob failure mode the design (§7) flags could not be
-  exercised. This is the one remaining open shape for KC1.
+- **LFS is the same class as submodules.** A `git bundle` of an
+  LFS-tracked repo carries the pointer file, not the blob (a 1 MB file
+  produced a 1144-byte bundle), and `git lfs pull` cannot materialize
+  the blob from the bundle alone because the object lives on the LFS
+  server. Host-side push has the same property (pointers only unless
+  `git lfs push` reaches the server). So LFS is a wash between the two
+  paths, and the handoff must ensure the LFS server is reachable
+  regardless of transport.
 
 **A/B read (the spike's item-3 question, "is the bundle necessary?"):**
 on correctness alone, host-side push matches the bundle for plain repos
@@ -67,10 +73,12 @@ drop** (`docs/spike.md` §3 redesign signal). This is preliminary;
 confirm against the LFS case and the real warden inspection gate before
 deciding.
 
-KC1 verdict so far: **does not fire.** Plain works on both paths.
-Submodule and shallow are handoff limitations that apply regardless of
-path (submodule) or are avoidable (shallow); neither is a bundle-only
-project kill. LFS is the open item.
+KC1 verdict: **does not fire** (all four shapes tested). Plain works on
+both paths. Submodule and LFS are handoff limitations that apply
+regardless of path (a separate object store the transport does not
+carry); shallow is avoidable. None is a bundle-only project kill. The
+one bundle-specific trap (shallow) and the lack of any bundle-specific
+advantage are the A/B's case for host-side push.
 
 ## Kill criterion 2 — launch-overhead floor (Step 2)
 
@@ -148,8 +156,9 @@ requirement for write-discipline).
 All three structural kill criteria are **not firing** on the evidence to
 date:
 
-- KC1 handoff: plain works on both paths; the bundle shows no unique
-  advantage and one unique trap (shallow); LFS open.
+- KC1 handoff: all four shapes tested; plain works on both paths; the
+  bundle shows no unique advantage and one unique trap (shallow);
+  submodule and LFS are a wash (separate object stores).
 - KC2 latency: 0.16s container floor, far under 10s; VM overhead TBD.
 - KC3 subsetting: 24.7 MB image, trivial; coarse subcommand boundary
   noted.
@@ -159,7 +168,6 @@ the bundle-vs-host-side-push A/B tilting toward dropping the bundle.
 
 ## Blocked / remaining
 
-- **LFS handoff variant** — needs `git-lfs` installed. (KC1 completion.)
 - **GitHub App** — Steps 4, 6, 7, 8, 9 (warden mint, end-to-end run,
   authoritative latency, unattended orchestration) need a GitHub App
   created and installed on a test repo. App creation is a browser action
