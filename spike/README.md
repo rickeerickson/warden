@@ -10,6 +10,7 @@ implementation. Results are recorded in `docs/spike-results.md`.
 | `step1-lfs.sh` | 1 (LFS) | git, git-lfs | ran (bundle carries pointer only) |
 | `step23-latency-image.sh` | 2, 3 | docker | ran |
 | `step5-inspection.sh` | 5 | git | ran (TOCTOU + allowlist + size all caught) |
+| `step8-orchestrate.sh` | 6, 8 | git, docker | ran (3 differentiated cells, isolation holds) |
 | `step4-mint.sh` | 4 | openssl, curl, jq, a GitHub App | pending `docs/spike-github-app-setup.md` |
 
 Each script creates its own fixtures under a `mktemp` dir and prints the

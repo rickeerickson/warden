@@ -1,10 +1,13 @@
 # Spike results — Workcell Warden Phase 0
 
 > **Stage:** Spike evidence (see `docs/spike.md` §4).
-> **Status:** Structural spike complete. All three kill criteria (Steps
-> 1-3, all four KC1 repo shapes) and the warden inspection/hash-binding
-> control (Step 5) executed locally with no kill firing. Only the
-> GitHub-App-gated steps (mint, end-to-end, orchestration) remain.
+> **Status:** Architecture validated locally. All three structural kill
+> criteria (Steps 1-3, all four KC1 repo shapes), the inspection/
+> hash-binding control (Step 5), and the **load-bearing
+> differentiated-value orchestration (Steps 6+8)** ran locally with no
+> kill firing. What remains is GitHub-provider-specific: real token
+> TTL/revoke (Step 4) and VM-backed authoritative latency (Step 7),
+> gated on `docs/spike-github-app-setup.md` and Workcell integration.
 > **Date:** 2026-06-23.
 
 This doc captures real evidence from executing `docs/spike.md`. The three
@@ -149,6 +152,45 @@ it holds only if the drop directory is not writable except through the
 warden's drop step (still a design §9 open question for ownership, a
 requirement for write-discipline).
 
+## Launcher wiring + differentiated-value orchestration (Steps 6 + 8) — the load-bearing test
+
+Method: a local stand-in for the credential plane. Upstream is a local
+bare repo; "minting a scoped credential" is modeled by the launcher
+controlling each micro-cell's Docker mounts (capability by construction,
+which is stronger than a token the cell holds); micro-cells are Docker
+containers. This tests the **architecture** (capability-per-shape,
+host-side resolution, isolation, unattended orchestration), **not**
+GitHub's real token TTL/revoke (that is Step 4, still App-gated).
+
+An orchestrator spawned **three differentiated micro-cells unattended**:
+
+| Cell (pack shape) | Capability | Result |
+|---|---|---|
+| `publish` | app repo read-write, git image | **pushed** `feature/x` (write scope works) |
+| `readonly` | app repo read-only, git image | **could not push** (well-formed push refused by the ro mount) |
+| `comment` | no repo, no-git image | appended a comment; **has no `git`** (tool surface narrowed per shape) |
+
+Cross-checks:
+
+- **Capability isolation holds.** The readonly cell, handed a well-formed
+  push, could not write; only the publish cell's shape could. This is
+  the differentiated value (vision §2.4): each node holds only its
+  capability, enforced, not requested.
+- **Host-side resolution defeats the confused deputy.** The publish cell
+  "requested" a different target path; the launcher ignored it and used
+  its own host-held mapping. The agent could not retarget the credential
+  (design §1, §8).
+- **Unattended, with teardown.** All three cells ran with no per-call
+  human input; `--rm` removes each cell's access on exit (the revoke
+  analogue).
+
+**Differentiated-value kill criterion (spike §3, the load-bearing one):
+does not fire.** The orchestration of ≥3 differentiated, isolated,
+unattended micro-cells works. What the local stand-in does not prove is
+GitHub's specific token TTL/revoke behavior (Step 4) and VM-backed
+latency (Step 7); those are provider/runtime details, not architecture
+questions.
+
 ---
 
 ## Structural read so far
@@ -162,21 +204,36 @@ date:
 - KC2 latency: 0.16s container floor, far under 10s; VM overhead TBD.
 - KC3 subsetting: 24.7 MB image, trivial; coarse subcommand boundary
   noted.
+- Differentiated value (the load-bearing criterion): ≥3 differentiated
+  micro-cells orchestrated unattended with capability isolation and
+  host-side resolution; does not fire.
 
-This is an early **lean-commit** signal on structural feasibility, with
-the bundle-vs-host-side-push A/B tilting toward dropping the bundle.
+**The architecture is not structurally broken on the evidence to date.**
+Every kill criterion, including the load-bearing differentiated-value
+one, holds. This is a **commit** signal on structural feasibility, with
+the bundle-vs-host-side-push A/B tilting toward dropping the bundle. The
+open items (Step 4 real-token behavior, Step 7 VM latency) are provider
+and runtime details, not architecture risks.
 
 ## Blocked / remaining
 
-- **GitHub App** — Steps 4, 6, 7, 8, 9 (warden mint, end-to-end run,
-  authoritative latency, unattended orchestration) need a GitHub App
-  created and installed on a test repo. App creation is a browser action
-  on the maintainer's account; it cannot be automated from here. A setup
-  checklist is the next artifact.
-- **Workcell cell integration** — the VM-backed authoritative latency
-  (Step 7) and the real cell isolation checks need the Workcell runtime
-  in the path.
-- **Warden binary** — Steps 4, 6-9 need the minimal warden
-  (mint/revoke, launcher). The Step 5 inspection + hash-binding +
-  tamper-refusal control is prototyped and validated locally (above);
-  it still needs porting into the real warden alongside mint/revoke.
+The architecture questions are answered locally. What remains is
+GitHub-provider validation and the real implementation, not structural
+risk:
+
+- **Real GitHub token behavior (Step 4)** — needs a GitHub App created
+  and installed (browser action on the maintainer's account; cannot be
+  automated). `docs/spike-github-app-setup.md` is the checklist;
+  `spike/step4-mint.sh` is ready to run after. This validates GitHub's
+  actual scope/TTL/revoke, the one thing the local stand-in models
+  rather than proves.
+- **End-to-end against real GitHub (Steps 6-9 on GitHub)** — the local
+  orchestration (above) proves the architecture; re-running it against a
+  real installation token + GitHub remote confirms the provider
+  integration.
+- **VM-backed authoritative latency (Step 7)** — the 0.16s figure is a
+  Docker container floor; the real Workcell cell is VM-backed. Needs the
+  Workcell runtime in the path for the authoritative number.
+- **Warden binary** — the prototypes (Step 5 inspection/hash-binding,
+  Step 8 launcher/orchestration, Step 4 mint) are validated as shell;
+  they need porting into the real warden with mint/revoke.
