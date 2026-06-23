@@ -59,9 +59,16 @@ earlier stage in the same change. Do not let stages drift out of sync.
 
 - Vision: drafted (`docs/vision.md`).
 - Strategy: drafted from prior content (`docs/strategy.md`).
-- Discovery: not started; placeholder only.
+- Discovery: Draft 0.1 (self-discovery from the maintainer;
+  `docs/discovery.md`).
 - Requirements: not started; placeholder only.
-- Design: drafted from prior content (`docs/design.md`); has open
-  questions that should not be resolved until requirements exist.
-- Spike: drafted from prior content (`docs/spike.md`); not yet executed.
+- Design: Draft 0.3, hardened against critique (`docs/design.md`); has
+  open questions that should not be resolved until requirements exist.
+- Spike: in execution. Structural steps (1-3, 5) run locally with no
+  kill criterion firing (`docs/spike-results.md`); credentialed steps
+  (4, 6-9) gated on `docs/spike-github-app-setup.md`.
 - Build, Market test, Learn: not started.
+
+A premise stress-test (`docs/premise-test.md`) reframed the project as a
+personal/dogfooding tool and re-scoped the spike toward the irreducible
+sub-agent claim and a bundle-vs-host-side-push A/B.

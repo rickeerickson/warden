@@ -1,0 +1,174 @@
+# Spike results — Workcell Warden Phase 0
+
+> **Stage:** Spike evidence (see `docs/spike.md` §4).
+> **Status:** In progress. Structural kill criteria (1-3) and the warden
+> inspection/hash-binding control (Step 5) executed locally;
+> GitHub-App-gated steps (mint, end-to-end, orchestration) pending.
+> **Date:** 2026-06-23.
+
+This doc captures real evidence from executing `docs/spike.md`. The three
+structural kill criteria (handoff, launch latency, tool-subsetting) were
+run locally with git and Docker, no GitHub App required. The
+credentialed steps (4, 6-9) and the LFS handoff variant are blocked on
+prerequisites noted below.
+
+Experiment scripts: `scratchpad/spike-step1*.sh`, `spike-step23.sh`
+(throwaway; fixtures under `/tmp`). Numbers are from this maintainer's
+hardware on 2026-06-23.
+
+---
+
+## Kill criterion 1 — bundle handoff (Step 1), plus the host-side-push A/B
+
+Method: a local bare repo stands in for the upstream remote. Correctness
+oracle: the remote ref tip and tree hash must equal the source after
+push. Ran the bundle path and the direct host-side-push path against
+three repo shapes.
+
+| Shape | Bundle path | Host-side push (A/B) | Verdict |
+|---|---|---|---|
+| **Plain** single-module | ref tip + tree match | ref tip + tree match | both correct |
+| **Submodule** superproject | carries gitlink, **not** child objects | carries gitlink, **not** child objects | wash; both need the child handled separately |
+| **Shallow** clone | bundle creates with no error but **fails to clone** (`remote did not send all necessary objects`) | n/a (host has full history) | bundle silently broken from shallow source |
+| **git-LFS** | not run | not run | **BLOCKED: git-lfs not installed** |
+
+Findings:
+
+- **Plain repos round-trip correctly on both paths.** The bundle is
+  correct, and direct host-side push gives the identical result with no
+  bundle, no micro-cell, and no hash-binding ritual. For the common
+  case, **the bundle is not load-bearing for correctness.**
+- **Submodules are a wash.** A `git bundle` of the superproject carries
+  the submodule gitlink but not the child repository's objects;
+  host-side push of the superproject has the same limitation
+  (demonstrated: the child commit is absent from the super remote after
+  push). A submodule is a separate repository on either path, so the
+  handoff must address it out of band regardless of bundle vs host-side
+  push. This is not a point in the bundle's favor.
+- **Shallow clones are a real trap.** `git bundle create --all` from a
+  depth-1 clone succeeds with no error, but the resulting bundle is
+  incomplete and the clone fails. The failure is silent at create time
+  and only surfaces at restore. Mitigation: the coding cell must hold a
+  complete history before bundling, or the warden must detect shallow
+  state and refuse.
+- **LFS is untested.** `git-lfs` is not installed in this environment,
+  so the pointer-vs-blob failure mode the design (§7) flags could not be
+  exercised. This is the one remaining open shape for KC1.
+
+**A/B read (the spike's item-3 question, "is the bundle necessary?"):**
+on correctness alone, host-side push matches the bundle for plain repos
+and ties on submodules, while avoiding the bundle's shallow-clone trap.
+The bundle's claimed advantage was the security property (no credential
+in the coding cell, plus a warden inspection gate). Host-side push also
+keeps credentials out of the coding cell (the host pushes), and the host
+can inspect refs before pushing. **So far the evidence leans toward
+host-side push being sufficient and the bundle being a candidate to
+drop** (`docs/spike.md` §3 redesign signal). This is preliminary;
+confirm against the LFS case and the real warden inspection gate before
+deciding.
+
+KC1 verdict so far: **does not fire.** Plain works on both paths.
+Submodule and shallow are handoff limitations that apply regardless of
+path (submodule) or are avoidable (shallow); neither is a bundle-only
+project kill. LFS is the open item.
+
+## Kill criterion 2 — launch-overhead floor (Step 2)
+
+Method: warm Docker container create + run + teardown, 10 runs, minimal
+image (`alpine:3.20`), image pre-pulled (one-time pull excluded).
+
+```
+runs=10  create+run+teardown (warm), seconds:
+median=0.159  p90=0.178  min=0.139  max=0.181
+```
+
+KC2 threshold is >10s. The container-only floor is **~0.16s, roughly
+60x under the threshold**, leaving ~9.8s of budget for credential mint
+and any VM overhead.
+
+Caveat (load-bearing): this is a **Docker container floor, not the
+authoritative number.** Workcell cells are VM-backed (lima/colima); a
+VM-backed micro-cell adds boot/overlay overhead this floor excludes. The
+authoritative KC2 measurement (real `publish-pr` image + mint + revoke
+in the path, on a Workcell cell) is `docs/spike.md` Step 7 and is
+pending the warden + Workcell integration.
+
+KC2 verdict so far: **does not fire on the container floor**, with a wide
+margin. VM-backed overhead remains to be measured before the criterion
+is fully cleared.
+
+## Kill criterion 3 — tool subsetting (Step 3)
+
+Method: build a minimal `publish-pr` cell image (`alpine` + `git` +
+`github-cli` + `openssh-client`), measure size and the callable surface.
+
+- **Image size: 24.7 MB.** Built in seconds. Subsetting to the binary
+  set the pack needs is trivial, not a multi-day toolchain fight.
+- **Callable surface is wide, though.** The image ships `git` (158
+  subcommands) and `gh` (30 top-level commands), while the `publish-pr`
+  pack names only `git push` and `gh pr create`. Whole-binary images
+  bound the binary *set* cheaply but **not** the subcommand surface.
+
+KC3 verdict so far: **does not fire** for image-building tractability. It
+surfaces a design refinement, not a kill: per-pack images are a coarse
+tool boundary; subcommand-level narrowing (a wrapper or filtered PATH)
+is the design §9 "tools as a first-class boundary" question. The spike's
+job was to report whether whole-binary images are a tractable
+approximation; they are, with this caveat.
+
+## Warden inspection ritual + hash-binding (Step 5)
+
+Method: a shell prototype of the warden's inspect-then-bind-then-mount
+gate (design §7), run locally. Pack policy for the test: bundle size
+limit 5 MB, ref allowlist `refs/heads/feature/*`. The gate computes a
+SHA-256 over the bundle at inspection and binds the mint to it;
+mount-by-hash refuses if the bytes changed.
+
+| Case | Expected | Result |
+|---|---|---|
+| Good bundle on an allowed ref | inspect OK, mount OK | **OK**, hash bound and matched |
+| **TOCTOU**: attacker swaps bundle bytes after inspection | refuse at mount | **caught** (hash mismatch, refused) |
+| Ref outside allowlist (`main`) | refuse | **refused** |
+| Bundle over the size limit | refuse | **refused** |
+
+Finding: the inspection ritual (size limit, ref allowlist, bundle
+verify, content hash) plus mount-by-hash **closes the TOCTOU gap design
+§7 named.** An attacker who rewrites the bundle between the warden's
+inspection and the micro-cell's mount is rejected on the hash. The
+control is small (a SHA-256 and a glob match) and implementable; this
+dimension of the handoff trust model is validated without GitHub. Note
+it holds only if the drop directory is not writable except through the
+warden's drop step (still a design §9 open question for ownership, a
+requirement for write-discipline).
+
+---
+
+## Structural read so far
+
+All three structural kill criteria are **not firing** on the evidence to
+date:
+
+- KC1 handoff: plain works on both paths; the bundle shows no unique
+  advantage and one unique trap (shallow); LFS open.
+- KC2 latency: 0.16s container floor, far under 10s; VM overhead TBD.
+- KC3 subsetting: 24.7 MB image, trivial; coarse subcommand boundary
+  noted.
+
+This is an early **lean-commit** signal on structural feasibility, with
+the bundle-vs-host-side-push A/B tilting toward dropping the bundle.
+
+## Blocked / remaining
+
+- **LFS handoff variant** — needs `git-lfs` installed. (KC1 completion.)
+- **GitHub App** — Steps 4, 6, 7, 8, 9 (warden mint, end-to-end run,
+  authoritative latency, unattended orchestration) need a GitHub App
+  created and installed on a test repo. App creation is a browser action
+  on the maintainer's account; it cannot be automated from here. A setup
+  checklist is the next artifact.
+- **Workcell cell integration** — the VM-backed authoritative latency
+  (Step 7) and the real cell isolation checks need the Workcell runtime
+  in the path.
+- **Warden binary** — Steps 4, 6-9 need the minimal warden
+  (mint/revoke, launcher). The Step 5 inspection + hash-binding +
+  tamper-refusal control is prototyped and validated locally (above);
+  it still needs porting into the real warden alongside mint/revoke.

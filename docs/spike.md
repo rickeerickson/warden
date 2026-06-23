@@ -1,7 +1,10 @@
 # Spike — Workcell Warden Phase 0
 
 > **Stage:** Spike (see `docs/cycle.md`)
-> **Status:** Plan only. Not yet executed.
+> **Status:** In execution. Structural kill criteria (Steps 1-3) and the
+> inspection/hash-binding control (Step 5) run locally with no kill
+> firing; see `docs/spike-results.md`. Credentialed steps (4, 6-9) are
+> gated on `docs/spike-github-app-setup.md`.
 > **Depends on:** `docs/vision.md`, `docs/strategy.md`, `docs/design.md`
 > **Time-box:** 2–3 weeks of focused work
 

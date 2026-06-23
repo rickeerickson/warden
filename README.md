@@ -61,7 +61,15 @@ working in this repo.
 
 ## Status
 
-The next stage to work is **Discovery**. Discovery is intentionally
-empty until real target-user workflows are captured (or carefully
-labeled assumptions stand in for them). Requirements and design choices
-should not be written from imagined needs.
+The **Phase 0 spike is in execution**. The structural kill criteria
+(handoff, launch latency, tool-subsetting) and the warden's
+inspection/hash-binding control ran locally with no criterion firing;
+evidence is in [`docs/spike-results.md`](docs/spike-results.md). The
+credentialed steps (mint, end-to-end run, unattended orchestration) are
+gated on a GitHub App, set up via
+[`docs/spike-github-app-setup.md`](docs/spike-github-app-setup.md).
+
+A premise stress-test ([`docs/premise-test.md`](docs/premise-test.md))
+reframed this as a personal/dogfooding project and re-scoped the spike
+toward the irreducible sub-agent claim and a bundle-vs-host-side-push
+A/B. Discovery remains Draft 0.1 (self-discovery from the maintainer).
