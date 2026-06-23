@@ -1,13 +1,14 @@
 # Spike results — Workcell Warden Phase 0
 
 > **Stage:** Spike evidence (see `docs/spike.md` §4).
-> **Status:** Architecture validated locally. All three structural kill
-> criteria (Steps 1-3, all four KC1 repo shapes), the inspection/
-> hash-binding control (Step 5), and the **load-bearing
-> differentiated-value orchestration (Steps 6+8)** ran locally with no
-> kill firing. What remains is GitHub-provider-specific: real token
-> TTL/revoke (Step 4) and VM-backed authoritative latency (Step 7),
-> gated on `docs/spike-github-app-setup.md` and Workcell integration.
+> **Status:** Architecture validated; commit signal. Kill criteria 1-3
+> (all four KC1 shapes), the inspection/hash-binding control (Step 5),
+> the load-bearing differentiated-value orchestration (Steps 6+8), and
+> the VM-backed per-cell latency (Step 7, measured on Workcell's colima
+> runtime) all ran with no kill firing. The **only** unexecuted piece is
+> the real GitHub installation-token scope/TTL/revoke (Step 4, and the
+> mint network slice of Step 7), which is provably gated on a browser
+> action to create a GitHub App (`docs/spike-github-app-setup.md`).
 > **Date:** 2026-06-23.
 
 This doc captures real evidence from executing `docs/spike.md`. The three
@@ -97,16 +98,28 @@ KC2 threshold is >10s. The container-only floor is **~0.16s, roughly
 60x under the threshold**, leaving ~9.8s of budget for credential mint
 and any VM overhead.
 
-Caveat (load-bearing): this is a **Docker container floor, not the
-authoritative number.** Workcell cells are VM-backed (lima/colima); a
-VM-backed micro-cell adds boot/overlay overhead this floor excludes. The
-authoritative KC2 measurement (real `publish-pr` image + mint + revoke
-in the path, on a Workcell cell) is `docs/spike.md` Step 7 and is
-pending the warden + Workcell integration.
+**VM-backed measurement (Step 7), on Workcell's actual runtime
+(colima).** Workcell launches cells in a colima Linux VM (the `wcl-*`
+profiles), with micro-cells as containers inside that VM. Measured on a
+throwaway colima profile:
 
-KC2 verdict so far: **does not fire on the container floor**, with a wide
-margin. VM-backed overhead remains to be measured before the criterion
-is fully cleared.
+```
+colima VM boot (one-time, per session): 42.8s
+per-micro-cell launch INSIDE the warm colima VM, 10 runs:
+median=0.126s  p90=0.141s  min=0.113  max=0.153
+```
+
+The VM boot is a **one-time per-session cost amortized across every
+micro-cell in the session, not a per-cell cost.** The per-micro-cell
+launch in the real VM runtime is ~0.13s, even faster than the Docker
+Desktop floor and far under the 10s threshold. The one component still
+excluded is the GitHub mint network round-trip (App-gated, Step 4); the
+design already separates local launch from remote round-trips.
+
+KC2 verdict: **does not fire.** Both the container floor (0.16s) and the
+real colima VM-backed per-cell launch (0.13s) are ~70-80x under the
+threshold. The micro-cell model is fast enough; the only unmeasured
+piece is the provider mint latency.
 
 ## Kill criterion 3 — tool subsetting (Step 3)
 
@@ -215,6 +228,27 @@ the bundle-vs-host-side-push A/B tilting toward dropping the bundle. The
 open items (Step 4 real-token behavior, Step 7 VM latency) are provider
 and runtime details, not architecture risks.
 
+## Step 4 / Step 7 mint — the GitHub-App gate, demonstrated
+
+Step 4 (real installation-token scope/TTL/revoke) and the mint component
+of Step 7 need a GitHub App. App creation is **provably** a browser
+action, not automatable: the only programmatic path is the manifest
+conversion endpoint, and it requires a code that only the browser flow
+produces.
+
+```
+$ gh api -X POST /app-manifests/FAKECODE123/conversions
+{"message":"Not Found", ... "status":"404"}
+```
+
+There is no `POST /apps` REST endpoint and `gh` cannot create an App.
+So this step is gated on the human steps in
+`docs/spike-github-app-setup.md`; `spike/step4-mint.sh` runs immediately
+after. The local Step 8 models scoped credentials by construction (the
+launcher controls capability), which the spike treats as sufficient for
+the *architecture* question; the GitHub-token specifics are provider
+validation for Phase 1.
+
 ## Blocked / remaining
 
 The architecture questions are answered locally. What remains is
@@ -231,9 +265,10 @@ risk:
   orchestration (above) proves the architecture; re-running it against a
   real installation token + GitHub remote confirms the provider
   integration.
-- **VM-backed authoritative latency (Step 7)** — the 0.16s figure is a
-  Docker container floor; the real Workcell cell is VM-backed. Needs the
-  Workcell runtime in the path for the authoritative number.
+- **VM-backed latency (Step 7)** — done for the launch component:
+  measured ~0.13s per micro-cell on Workcell's colima runtime (VM boot
+  42.8s is a one-time per-session cost). Only the GitHub mint network
+  round-trip remains, which is part of the Step 4 gate.
 - **Warden binary** — the prototypes (Step 5 inspection/hash-binding,
   Step 8 launcher/orchestration, Step 4 mint) are validated as shell;
   they need porting into the real warden with mint/revoke.

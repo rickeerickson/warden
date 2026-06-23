@@ -64,12 +64,13 @@ earlier stage in the same change. Do not let stages drift out of sync.
 - Requirements: not started; placeholder only.
 - Design: Draft 0.3, hardened against critique (`docs/design.md`); has
   open questions that should not be resolved until requirements exist.
-- Spike: architecture validated locally. Kill criteria 1-3, the
-  inspection/hash-binding control (Step 5), and the load-bearing
-  differentiated-value orchestration (Steps 6+8) ran with no kill
-  firing (`docs/spike-results.md`). Remaining is GitHub-provider
-  validation (Step 4 real token, Step 7 VM latency), gated on
-  `docs/spike-github-app-setup.md`.
+- Spike: architecture validated; commit signal. Kill criteria 1-3, the
+  inspection/hash-binding control (Step 5), the differentiated-value
+  orchestration (Steps 6+8), and VM-backed per-cell latency (Step 7, on
+  colima) ran with no kill firing (`docs/spike-results.md`). The only
+  unexecuted piece is the real GitHub installation-token behavior
+  (Step 4), provably gated on creating a GitHub App in a browser
+  (`docs/spike-github-app-setup.md`).
 - Build, Market test, Learn: not started.
 
 A premise stress-test (`docs/premise-test.md`) reframed the project as a

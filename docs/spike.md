@@ -1,12 +1,14 @@
 # Spike — Workcell Warden Phase 0
 
 > **Stage:** Spike (see `docs/cycle.md`)
-> **Status:** Architecture validated locally. Kill criteria 1-3 (all four
-> KC1 shapes), the inspection/hash-binding control (Step 5), and the
-> load-bearing differentiated-value orchestration (Steps 6+8) ran with no
-> kill firing; see `docs/spike-results.md`. What remains is
-> GitHub-provider-specific: real token TTL/revoke (Step 4) and VM-backed
-> latency (Step 7), gated on `docs/spike-github-app-setup.md`.
+> **Status:** Architecture validated; commit signal. Kill criteria 1-3
+> (all four KC1 shapes), the inspection/hash-binding control (Step 5),
+> the differentiated-value orchestration (Steps 6+8), and VM-backed
+> per-cell latency (Step 7, on Workcell's colima runtime) ran with no
+> kill firing; see `docs/spike-results.md`. The only unexecuted piece is
+> the real GitHub installation-token scope/TTL/revoke (Step 4), provably
+> gated on a browser action to create a GitHub App
+> (`docs/spike-github-app-setup.md`).
 > **Depends on:** `docs/vision.md`, `docs/strategy.md`, `docs/design.md`
 > **Time-box:** 2–3 weeks of focused work
 

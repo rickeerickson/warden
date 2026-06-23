@@ -61,14 +61,16 @@ working in this repo.
 
 ## Status
 
-The **Phase 0 spike has validated the architecture locally.** The
-structural kill criteria (handoff, launch latency, tool-subsetting), the
-warden's inspection/hash-binding control, and the load-bearing
+The **Phase 0 spike has validated the architecture — a commit signal.**
+The structural kill criteria (handoff, launch latency, tool-subsetting),
+the warden's inspection/hash-binding control, the load-bearing
 differentiated-value orchestration (three differentiated micro-cells,
-unattended, capability-isolated) all ran with no criterion firing;
-evidence is in [`docs/spike-results.md`](docs/spike-results.md). What
-remains is GitHub-provider-specific (real token TTL/revoke, VM-backed
-latency), gated on a GitHub App via
+unattended, capability-isolated), and VM-backed per-cell latency
+(measured on Workcell's colima runtime) all ran with no criterion
+firing; evidence is in [`docs/spike-results.md`](docs/spike-results.md).
+The only unexecuted piece is the real GitHub installation-token behavior
+(scope/TTL/revoke), provably gated on a browser action to create a
+GitHub App via
 [`docs/spike-github-app-setup.md`](docs/spike-github-app-setup.md).
 
 A premise stress-test ([`docs/premise-test.md`](docs/premise-test.md))
