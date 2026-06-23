@@ -102,3 +102,22 @@ Phase 1 success criteria.
   labeled rather than implied. Cross-repo integration (pack discovery,
   session integration, `workcell warden setup`) is a contract; document
   changes on both sides of the boundary.
+
+## Commit conventions
+
+Commits use Risk-Aware Commit Notation (the `commit` skill). Match the
+existing log:
+
+- Subject prefixed with a risk tag (`.D`/`.d` for docs-only changes seen
+  so far), then an imperative summary.
+- Body explaining what changed and why.
+- A parenthetical noting risk and role, e.g.
+  `(no code; primary content for the Discovery stage doc per cycle's
+  stage discipline)`.
+- A `Co-Authored-By` trailer when authored with Claude.
+
+Since the repo is docs-only, every change updates a doc, not code. When a
+change touches the stage cycle, keep `docs/cycle.md` "Where we are right
+now" and `README.md` status in sync with the affected stage doc in the
+same commit. Stage docs and the status sections drifting apart is the
+failure mode to avoid.
