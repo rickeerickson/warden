@@ -1,7 +1,9 @@
 # Design — Workcell Warden
 
 > **Stage:** Design (see `docs/cycle.md`)
-> **Status:** Draft 0.2 — pulled from prior vision-doc §3 and §5
+> **Status:** Draft 0.3. Adds parameter-binding enforcement,
+> TTL-as-hard-bound, handoff hash-binding, the consent-record trust
+> assumption, and prior-art context.
 > **Depends on:** `docs/vision.md`, `docs/strategy.md`,
 > `docs/discovery.md` (placeholder), `docs/requirements.md` (placeholder)
 
@@ -9,7 +11,7 @@ This doc states **how the system is shaped**: packs, cells, the warden,
 handoff, threat-model addition, and open design questions.
 
 Design choices that depend on requirements (pack file format, schema
-versioning, handoff directory ownership, etc.) are listed in §7 as
+versioning, handoff directory ownership, etc.) are listed in §9 as
 open questions. Resolve them only after `docs/requirements.md` has
 real content.
 
@@ -69,12 +71,42 @@ Concretely, packs are:
   mint time (e.g., which repo), but the parameter space is fixed by
   the pack itself. The agent cannot widen scope by choosing different
   parameters; it can only pick from shapes the pack already permits.
+  This property depends on the warden's parameter validation. The
+  warden must check every supplied parameter against the pack's fixed
+  space before minting, and resolve identity-bearing parameters (e.g.,
+  "the workspace repo") from host-side state it trusts, **not** from a
+  value the requesting agent asserts. Otherwise the agent becomes a
+  confused deputy (§8). How the warden validates and resolves
+  parameters depends on the pack format and is an open question (§9);
+  that it must is fixed now.
 
 The right framing is **consent-as-code**: a durable, reviewable record
 of what the operator has agreed to. The warden's job is to refuse
 anything that doesn't match an approved record. This is why approval
 can happen once, ahead of time, instead of per-call — the pack is the
 artifact that carries the consent forward.
+
+### What is new here, and what is inherited
+
+The security primitives are not new, and the design should not claim
+they are. A pack is an attenuated capability: a bounded grant whose
+parameters can narrow but never widen the authority. (Its *integrity*
+in the early phases rests on filesystem trust, not cryptography; see
+§8. The capability analogy is about scope attenuation, not
+unforgeability.) That is the object-capability model (POLA), restated.
+"Parameters narrow but never widen" is macaroon attenuation
+([Birgisson et al., 2014](https://research.google/pubs/pub41892/)) and
+AWS STS [session-policy intersection](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_control-access.html).
+A host-side process that mints short-lived scoped credentials from
+long-lived material is the shape of HashiCorp Vault, Smallstep
+`step-ca`, and SPIFFE/SPIRE.
+
+What is new is the **packaging and the application**: pre-approved
+capability *shapes* as the consent unit for autonomous local coding
+agents, so approval happens once at design time and the agent runs
+freely within any approved shape. The novelty is the workflow, not the
+cryptography. The parts that warrant scrutiny are the consent model and
+the handoff, not the capability primitives.
 
 ## 2. Example packs
 
@@ -115,15 +147,32 @@ The same primitive — a shape made of scope/TTL/tools/mounts/confirm —
 covers everything from a free-running coding cell to a 60-second PR
 comment to a force-push that always prompts.
 
+The short TTLs above are illustrative, and two of them are a spike
+risk to measure, not a settled choice. A 60-second `pr-comment` TTL
+starts its clock at mint, so per-pack image pull and cell startup are
+deducted from the working budget. The Phase 0 kill criteria
+(`docs/spike.md` §3) stop the project at >10s launch latency; a 60s
+one-shot lives close to that line. The spike must measure real launch
+overhead before committing to sub-minute TTLs, and may need credential
+renewal or a TTL floor rather than one-shot expiry. Clock skew between
+the host and the provider is a related failure mode that short-lived
+systems (SPIFFE/SPIRE, Smallstep) handle with rotation and validity
+leeway rather than a single short window.
+
 ## 3. Cell taxonomy
 
 There are exactly two kinds of cells:
 
 **Coding cells.** High-capability for the work, zero-capability for the
-world. Hold the workspace, hold the toolchain, hold the agent. **Hold
-no credentials.** Cannot push, cannot publish, cannot reach external
-APIs except through pre-approved tool surfaces. The blast radius of a
-compromised coding cell is the workspace, period.
+*credentialed* world. Hold the workspace, hold the toolchain, hold the
+agent. **Hold no credentials.** Cannot push, cannot publish, cannot
+reach credentialed external APIs except through pre-approved tool
+surfaces. "Zero-capability for the world" means no minted credentials,
+not no network reach: a compromised coding cell can still use whatever
+egress its pre-approved tools and MCP servers allow (§2's `coding`
+pack grants MCP servers and a read toolchain). That egress is bounded
+by the session's tool config, and sizing it is part of approving the
+`coding` pack.
 
 **Micro-cells.** Materialized on demand from a pack. Hold exactly one
 named capability for exactly the time it takes to use it. Tiny in
@@ -148,8 +197,18 @@ The warden is small. It does four things:
 3. **Mints credentials at cell launch.** Receives a request `(pack_name,
    parameters)`, resolves to a credential shape, mints with the
    provider, returns a credential bundle.
-4. **Cleans up.** Revokes credentials at cell exit. Detects orphans on
-   next inspection.
+4. **Cleans up.** Revokes credentials at cell exit on a best-effort
+   basis, and detects orphans on next inspection. **TTL, not
+   revocation, is the hard bound**, for two reasons. Some providers
+   cannot truly revoke a live short-lived session: AWS STS credentials
+   are valid until they expire, and stopping them early means a policy
+   mutation with propagation delay, not a clean per-handle revoke
+   ([AWS docs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_control-access_disable-perms.html)).
+   And the warden is not a daemon (below), so a crash between mint and
+   revoke leaves the credential live until its TTL. Pick TTLs short
+   enough that the unrevoked window is acceptable on its own.
+   Crash-recovery (a mint journal a restarted warden can replay) is an
+   open question (§9).
 
 It is **not a daemon.** It runs as a foreground process during mint,
 persists for the lifetime of cells it's serving, and exits when the
@@ -189,8 +248,15 @@ publish-pr micro-cell:
 The capability ceiling is "open one PR against the workspace repo,
 which is recoverable, visible, and auditable." **The operator approved
 this shape because they decided this ceiling is acceptable.** Asking
-again at launch time provides no additional safety — the operator's
-information is no better at launch than it was at approval.
+again at launch time provides no additional safety, given one
+precondition: the launch must bind its parameters host-side (§1), so
+the concrete repo and refs come from trusted session state, not from
+agent assertion. With that precondition the operator's information at
+launch is no better than at approval, and the prompt is pure friction.
+Without it, the gap is parameter binding, not the confirm policy: an
+agent that supplies its own binding could target a repo the operator
+never approved. Pre-approval is enough because the binding is
+host-derived, not because launch context never matters.
 
 The exception is genuinely destructive operations: force-push, branch
 delete, ref delete, repo settings changes. These have ceilings high
@@ -241,10 +307,25 @@ for a serialized git history. The flow:
    on the host.
 2. Coding cell exits. Its workspace is no longer touched.
 3. Warden inspects the bundle: size limits, ref allowlist (matches the
-   pack's allowed refs), signing if required.
-4. Publish-pr micro-cell launches, mounts the bundle read-only, runs
-   `git push` from the bundle to the upstream remote.
+   pack's allowed refs), signing if required. It computes the bundle's
+   content hash at inspection time and binds the mint to that hash.
+4. Publish-pr micro-cell launches, mounts the bundle **by hash**
+   read-only, and runs `git push` from the bundle to the upstream
+   remote. The push is constrained to exactly the inspected ref set;
+   if the mounted bytes do not match the inspected hash, the push is
+   refused.
 5. Micro-cell exits, bundle is cleaned up, credential revoked.
+
+The hash binding in steps 3-4 closes a time-of-check-to-time-of-use
+gap. Without it the warden vouches for bytes it inspected while a
+compromised coding cell that can still reach the bundle
+(rewrite-after-inspect, or a symlink so inspection and mount read
+different files) could push content the warden never saw.
+Mount-by-hash with refuse-on-mismatch closes it. This holds only if
+the handoff drop directory is not writable by either cell except
+through the warden's bundle-drop ritual; drop-directory ownership is
+an open question (§9), but its write-discipline is a security
+requirement.
 
 The bundle is reviewable, the format is well-understood, and the warden
 has a natural place to insert checks before the push. The handoff is
@@ -253,6 +334,17 @@ contained, and the push that resulted.
 
 For PR opening or commenting (no commits, just the API call), no bundle
 is needed; the micro-cell takes structured arguments.
+
+**Spike risk: `git bundle` does not serialize every repo shape.**
+Submodules carry the gitlink but not the submodule objects, git-LFS
+carries the pointer but not the blob, and a bundle from a shallow or
+partial clone is incomplete or rejected. Large monorepos produce
+multi-GB bundles where the only named control (size limits) turns a
+too-large repo into a hard handoff failure. Bundle-handoff problems
+are an explicit Phase 0 kill criterion (`docs/spike.md` §3), so the
+spike must run the handoff against a repo with submodules and LFS, not
+only a clean single-module repo, before treating the bundle as the
+settled handoff primitive.
 
 ## 8. Threat model addition
 
@@ -263,20 +355,70 @@ well-defined:
 
 - It does **not** run as a network service. It is invoked by the
   workcell launcher, not by the cell itself.
-- The cell has **no channel** to the warden. The cell receives
-  credentials via the launcher's existing injection mechanism, and has
-  no way to request more.
+- The cell has **no direct request channel** to the warden: it cannot
+  call `mint` to ask for more. But "no channel" does not mean "no
+  influence." The cell produces the git bundle the warden parses (§7),
+  and the orchestrating agent supplies the mint parameters the warden
+  resolves (§4). The real attack surface is those two input paths, the
+  bundle parser and the parameter resolver, both of which process
+  cell- or agent-controlled input. They must be treated as parsing
+  untrusted data.
 - The warden's protocol is a small set of CLI subcommands, not a
   daemon API.
 - The warden's storage is Keychain for sensitive material, plain config
-  for non-sensitive metadata.
+  for non-sensitive metadata. While the warden runs it can read that
+  Keychain material on demand, so its in-memory state during a session
+  is itself sensitive (below).
+
+**The agentic confused-deputy path.** The orchestrating agent is the
+one component that can drive mints, and a prompt-injected or
+compromised agent stays inside every individual pack ceiling while
+still causing harm. It can request a pre-approved `publish-pr` mint
+the operator never intended, because the pack is pre-approved and the
+mint carries no record of *who* asked or *on whose behalf*. This is
+the confused-deputy class that the
+[OWASP Top 10 for Agentic Applications (2026)](https://genai.owasp.org/)
+places under identity and privilege abuse. The standard answer is to
+carry delegation provenance in the request (the actor (`act`) claim in
+[OAuth 2.0 Token Exchange, RFC 8693](https://www.rfc-editor.org/info/rfc8693/)
+is one encoding). The design does not yet carry that provenance, and
+adding it is out of scope for the early phases. Two controls bound the
+damage in the meantime: host-side parameter resolution (§1) stops the
+agent retargeting the credential, and aggregate limits (a per-session
+mint-rate signal) bound a loop of in-bounds mints. Both are open
+questions (§9).
 
 The blast radius of warden compromise is "everything the operator's
-approved packs allow, for as long as the long-lived material remains
-valid." That's bounded by the pack set (which the operator reviewed)
-and by the providers' rotation primitives (which the operator can
-invoke). It is not "the operator's entire ambient authority," which is
-what compromise of a long-lived broad credential would yield.
+approved packs allow, plus every credential the warden has live in
+memory at the moment of compromise, for as long as the long-lived
+material remains valid." The pack-set bound (which the operator
+reviewed) is the steady-state floor. The in-memory bound is sharper: a
+warden compromised while serving N cells leaks N freshly minted
+credentials directly, and can read the keystone material from Keychain
+for the rest of its run. Neither is captured by "what the packs
+allow." Revocation does not tighten this much, because it is best-effort
+and propagation-delayed (§4). What does bound it is short TTLs and the
+providers' rotation primitives (which the operator can invoke). It is
+still far better than compromise of a long-lived broad credential,
+which yields the operator's entire ambient authority indefinitely, but
+the bound is "pack set + live in-memory credentials," not "pack set"
+alone.
+
+### Consent-record integrity is a Phase 0/1 assumption, not a Phase 2 feature
+
+The warden reads packs from `~/.config/workcell/packs/` and treats the
+ones present as approved (§4). Pack signing and tamper-evident approval
+are deferred to Phase 2 (§9). That means in Phase 0 and Phase 1 the
+integrity of the consent record rests entirely on **filesystem trust**:
+the warden trusts that directory because it trusts the operator's
+account. Anything that can write the directory (malware running as the
+operator, a compromised dependency) can drop a `confirm = never`,
+broad-scope pack the warden will honor. This is an explicit,
+named trust assumption for the early phases, with a tripwire: if the
+threat model has to cover an attacker who already has operator-level
+write access to the pack directory, signing moves out of Phase 2 and
+becomes a blocker. Until then, the consent record is not
+tamper-resistant; it is as trustworthy as the operator's account.
 
 ## 9. Open design questions
 
@@ -321,3 +463,29 @@ restrictive.
 persistence vs. long-lived idle window. *Default leaning:* persists for
 the duration of any active session, exits within seconds of the last
 session ending. No always-on host process.
+
+**Parameter validation and host-side resolution.** How the warden
+validates supplied parameters against a pack's fixed space, and how it
+resolves identity-bearing parameters ("the workspace repo") from
+trusted host state rather than agent assertion (§1, §5). Depends on the
+pack format. *Default leaning:* the warden derives the workspace
+identity from the launcher's session state, never from a value the
+agent passes; any parameter not derivable host-side is rejected rather
+than trusted.
+
+**Crash-recovery mint journal.** Whether the warden writes a durable
+record of each mint (provider, handle, TTL) so a restarted warden can
+enumerate and revoke credentials it minted before a crash (§4). Without
+it, TTL is the only backstop for the crash-before-revoke window.
+*Default leaning:* a minimal append-only mint journal in Phase 1;
+revisit whether Phase 0 needs it once real launch/crash behavior is
+measured.
+
+**Aggregate mint limits.** Whether a session has a mint budget or rate
+signal, since per-cell pack ceilings do not bound a compromised
+in-bounds agent that loops mints (§6, §8). A rate *signal* is
+observability; a hard *budget* enforced mid-session edges toward the
+"not a runtime supervisor" line (`docs/vision.md` §4) and needs that
+tension resolved before adoption. *Default leaning:* a per-session
+mint-rate signal surfaced to the operator in Phase 1; a hard budget
+only if dogfooding shows it is needed.
