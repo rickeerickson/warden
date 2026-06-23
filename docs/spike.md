@@ -155,9 +155,14 @@ bundle mount and token, `git push` + `gh pr create`, micro-cell exits,
 warden revokes. One pack, one repo, one run.
 
 **Step 7. End-to-end runs, isolation, and authoritative timing (week
-3).** Run the full sequence on the plain repo, then re-run on the
-submodule and LFS variants to confirm the Step 1 findings hold once the
-warden is in the path. Verify cross-cell filesystem isolation directly:
+3).** Run the full end-to-end sequence once, on the plain repo. For
+the submodule and LFS variants, re-run only the handoff-and-push path
+under the warden (bundle create, inspect, hash-bind, mount, push), not
+the full mint-and-PR-create demonstration, to confirm the Step 1
+findings hold once the warden is in the path. This keeps the
+demonstration at one pack, one repo, one full run while still stressing
+the shape-dependent handoff. Verify cross-cell filesystem isolation
+directly:
 confirm the micro-cell has no filesystem path to the coding cell's
 workspace and the reverse (claim 1 and design §7 make shared-filesystem
 absence the property under test, not an assumption). Take the
@@ -177,9 +182,8 @@ authoritative number), image size and callable surface, the
 branch-protection rejection, the TTL-expiry and revoke-invalidation
 checks, the hash-mismatch refusal, the filesystem-isolation check, any
 divergence from design §7, and any §9 open question the spike's
-evidence bears on (resolved or made harder), to flow back into design
-§9 per the cycle rather than be re-decided here. State the
-kill-or-commit decision against §3.
+evidence informs, captured as input to design §9 rather than decided
+here. State the kill-or-commit decision against §3.
 
 ## 3. Kill criteria
 
