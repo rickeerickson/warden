@@ -50,8 +50,136 @@ Build the smallest possible end-to-end demonstration:
   bundle mount and token → `git push` + `gh pr create` → micro-cell
   exits → warden revokes token.
 
-One pack. One repo. One end-to-end run. No pack format, no team
-rollout, no schema versioning, no setup wizard. Those are Phase 1.
+One pack. One repo. One end-to-end run. (The handoff is additionally
+stress-tested across a few repo shapes as fixtures; see the build
+sequence below.) No pack format, no team rollout, no schema
+versioning, no setup wizard. Those are Phase 1.
+
+### Build sequence
+
+Sequence the work riskiest-first, so a kill criterion fires in week 1
+if it is going to fire at all. Do not build the happy-path end-to-end
+run first and discover a structural problem in week 3. The first three
+steps are the spike's real test; steps 4-8 are wiring and verification
+that only need to exist if the first three pass.
+
+Provisioning a control is not testing it. Where the design leans on a
+control (branch protection, TTL expiry, credential revocation, the
+hash-mismatch refusal, cross-cell filesystem isolation), the sequence
+runs an explicit negative test that fires the control, not a happy-path
+run that never exercises it.
+
+**Step 0. Prerequisites (day 1).** Out of band, before any warden code:
+create the GitHub App and install it on one test repo with branch
+protection on the default branch. Stand up three repo variants to
+exercise the handoff: a plain single-module repo, a repo with a
+submodule, and a repo with a git-LFS-tracked file. These three are
+handoff fixtures that stress bundle behavior for kill criterion 1; the
+demonstration itself stays one pack minting for one target repo (§2).
+They are distinct repos by necessity (a submodule repo and an LFS repo
+are different repos, not states of one), used only to exercise the
+handoff, not as additional demonstration targets. The design (§7)
+flags submodules and LFS as the shapes `git bundle` does not serialize
+cleanly, so the spike must hit them, not only the clean case.
+
+**Step 1. Bundle round-trip by hand (days 1-3). Attacks kill criterion
+1.** No warden yet. By hand: `git bundle create` for the working refs,
+drop the bundle in a handoff directory, compute its content hash, then
+from a separate context mount it read-only, verify the hash, and
+`git push` from the bundle to the test repo. Run it against all three
+repo variants. State the correctness oracle: compare pushed ref tips
+and tree hashes against the source, and for the submodule and LFS
+variants confirm the submodule objects and LFS blobs actually resolve
+after the push (a push can exit 0 while a gitlink points at objects
+that were never transferred). Also push by hand to the protected
+default branch and confirm the server rejects it; design §5 and §9
+make that server-side rejection load-bearing, so the spike must fire
+it, not just configure it. If a variant cannot push a correct tree with
+no contained workaround, kill criterion 1 has fired in week 1.
+
+**Step 2. Raw launch-overhead floor (day 4). Early signal for kill
+criterion 2.** Before the warden exists, build a throwaway minimal
+image and measure a warm, steady-state floor (image already
+instantiated, at least 10 runs, report median and p90) for cell
+create, bundle mount, and teardown. This is a floor, not the kill
+number: claim 2 includes credential minting, which is not in the path
+yet. If even this floor is near or above 10 seconds, kill criterion 2
+has already fired. The authoritative measurement, on the real image
+with mint and revoke in the path, is taken in Step 7.
+
+**Step 3. `publish-pr` image (days 5-7). Attacks kill criterion 3.**
+Build the cell image with `git` and `gh` and nothing else. Record the
+image size, the binary set, and the actual callable surface: shipping
+whole `git` and `gh` exposes more subcommands than the pack's `git
+push` / `gh pr create` shape names. Note whether subcommand-level
+narrowing (a wrapper or filter) is needed; that is the design §9 "tools
+as a first-class boundary" question, and the spike's job is to report
+whether whole-binary images are a tractable approximation, not to
+resolve it. If subsetting drags in the full toolchain or takes more
+than a few days, kill criterion 3 has fired.
+
+**Step 4. Minimal warden mint, expiry, and revoke (week 2).** A warden
+binary that, from one hardcoded pack, mints a GitHub App installation
+token scoped to the one repo. Resolve the target repo from
+launcher-held session state, not from a value the cell or agent passes,
+even though it is hardcoded for the spike; this exercises the host-side
+parameter-resolution shape the design (§1, §5) makes load-bearing, so
+the spike does not bake in the confused-deputy pattern it exists to
+avoid. Verify three behaviors, not just the mint: that the token is
+scoped to the one repo, that it stops working at its TTL (call the API
+after expiry and confirm failure), and that revoke-on-exit actually
+invalidates it (call the API with the revoked token and confirm
+failure). Design §4 makes TTL the hard bound and revocation
+best-effort, so the spike measures GitHub's real behavior for both.
+Note the provider floor: GitHub App installation tokens expire after a
+fixed 1 hour the caller cannot shorten, so the expiry check is a
+one-time ~1-hour wait run off the latency path, not a sub-minute loop.
+That floor is itself a finding for design §2's sub-minute-TTL
+spike-risk: this provider may not offer the short TTLs the example
+packs assume.
+
+**Step 5. Warden bundle inspection and hash binding (week 2).** The
+warden inspects the dropped bundle (size limit, ref allowlist against
+the hardcoded pack), computes the content hash, and binds the mint to
+it. The micro-cell mounts the bundle by hash. Fire the negative path:
+tamper with the bundle after inspection and confirm the micro-cell
+refuses to push on hash mismatch (design §7). Confirm the drop
+directory is not a shared writable surface: the coding cell writes only
+its own bundle through the defined drop step, the micro-cell mounts
+read-only, and neither cell can write where the other reads.
+
+**Step 6. Wire the launcher end-to-end (week 3).** The launcher
+sequences: coding cell exits and drops the bundle, warden inspects and
+binds the hash, warden mints the token, micro-cell launches with the
+bundle mount and token, `git push` + `gh pr create`, micro-cell exits,
+warden revokes. One pack, one repo, one run.
+
+**Step 7. End-to-end runs, isolation, and authoritative timing (week
+3).** Run the full sequence on the plain repo, then re-run on the
+submodule and LFS variants to confirm the Step 1 findings hold once the
+warden is in the path. Verify cross-cell filesystem isolation directly:
+confirm the micro-cell has no filesystem path to the coding cell's
+workspace and the reverse (claim 1 and design §7 make shared-filesystem
+absence the property under test, not an assumption). Take the
+authoritative kill-criterion-2 measurement here: end-to-end overhead on
+the real `publish-pr` image with mint, mount, push, exit, and revoke in
+the path, warm and steady-state, median and p90. Report the local
+launch overhead (cell create, mount, teardown) separately from every
+remote round-trip (mint, `git push`, `gh pr create`, revoke), which
+local image warmth cannot reduce. Kill criterion 2 is about launch
+overhead, so a network-bound p90 from the remote calls is not misread
+as a local-launch failure against the §3 hardware threshold.
+
+**Step 8. Capture evidence and make the call (end of week 3).** Write
+`docs/spike-results.md` with the §4 evidence plus the negative-test
+results this sequence adds: the timing breakdown (including the Step 7
+authoritative number), image size and callable surface, the
+branch-protection rejection, the TTL-expiry and revoke-invalidation
+checks, the hash-mismatch refusal, the filesystem-isolation check, any
+divergence from design §7, and any §9 open question the spike's
+evidence bears on (resolved or made harder), to flow back into design
+§9 per the cycle rather than be re-decided here. State the
+kill-or-commit decision against §3.
 
 ## 3. Kill criteria
 
