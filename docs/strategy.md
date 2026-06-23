@@ -80,7 +80,9 @@ A usable warden + grant feature for real Workcell sessions, GitHub-only.
   cell runs, cell exits, audit recorded.
 - Sub-agent alignment: documented pattern for orchestrators to spawn
   micro-cells.
-- Handoff via git bundle, with size limits and ref validation.
+- Handoff via the path the Phase 0 spike's A/B selected (git bundle with
+  size limits and ref validation, or host-side push if it proved
+  sufficient; see `docs/spike.md`).
 - Documentation: vision, threat model addition, pack authoring guide,
   team rollout guide.
 
@@ -157,23 +159,26 @@ that makes **bounded autonomy** ergonomic for orchestrated coding
 agents?
 
 **Recommendation:** Greenlight Phase 0 (the 2–3 week spike) on the strict
-basis that it is a kill-or-commit decision point for the architecture's
-*structural feasibility* (handoff, latency, tool-subsetting). It does
-not test the consent bet itself (shape-time review quality, shape drift,
-per `docs/vision.md` §3) or demand; those are separate validations. If
-the spike reveals structural problems, drop the project and revisit when
-conditions change. If the spike validates, **do not yet commit Phase 1.**
+basis that it is a kill-or-commit decision point. The re-scoped spike
+(`docs/spike.md`) tests two things: the architecture's *structural
+feasibility* (handoff, latency, tool-subsetting) and the *differentiated
+value* in the maintainer's own flow (an orchestrator spawning
+differentiated micro-cells unattended). It does not test shape-review
+quality or shape drift at scale (`docs/vision.md` §3), which need real
+pack-authoring over time, nor external-market demand, which is out of
+scope for a personal project. If the spike reveals structural problems
+or the differentiated value does not show up, drop or shrink the
+project. If it validates, the dogfooding gate below governs Phase 1.
 
-**Demand-validation gate (before Phase 1).** The spike tests whether the
-architecture works, not whether anyone outside the maintainer will adopt
-it. A premise stress-test (`docs/premise-test.md`) found the demand for
-the broad claim is asserted, not shown: discovery is n=1 self-discovery
-and every external pull is an untested assumption. Before committing the
-8–12 week Phase 1 build, run a cheap external demand probe: interview
-3–5 Workcell adopters about their real credential posture (do they
-accept long-lived broad credentials, or hit approval fatigue?) and
-confirm at least a few would choose this over fine-grained tokens or
-host-side ops. Dogfooding value at n=1 justifies the spike and a
-maintainer-only tool; it does not justify a peer-repo build for a market
-that has not been shown. If the probe comes back empty, build only what
-the maintainer's own flow needs, or shelve.
+**Dogfooding gate (before Phase 1).** This is a personal project, so the
+demand test is dogfooding, not external adoption (§3). A premise
+stress-test (`docs/premise-test.md`) found external-market demand
+unproven; for a personal tool that is out of scope, and the gate is
+self-administered. The bar before committing the 8–12 week Phase 1 build
+is the re-scoped Phase 0 spike (`docs/spike.md`): it must show the
+irreducible value in the maintainer's own flow, an orchestrator spawning
+differentiated micro-cells unattended, and it must retire at least one
+long-lived-credential habit. If the spike does not change the
+maintainer's daily flow, the Warden is not yet real (§3); Phase 1 waits
+or shrinks to only what that flow needs. External demand, if it ever
+matters, is a separate question this project does not gate on.

@@ -35,12 +35,32 @@ Three falsifiable claims, in order:
 If any of those is false, the architecture has a structural problem
 the design can't paper over.
 
+For this personal project the spike's purpose is sharper than "does the
+plumbing run." A premise stress-test (`docs/premise-test.md`) found that
+most of the claimed value is reachable without the Warden's machinery,
+and that the architecture earns its complexity on two questions only:
+
+- **Is the bundle handoff necessary?** Pushing the same reviewed refs
+  host-side (as Workcell's `publish-pr` already does) also keeps
+  credentials out of the coding cell. The spike A/Bs the bundle handoff
+  against host-side push; if host-side push gives the same property with
+  less machinery, the bundle is not load-bearing and should be dropped.
+- **Does the differentiated value show up?** The one thing existing
+  tooling does not give is a pre-approved, differentiated capability
+  *shape per sub-agent* (`docs/vision.md` §2.4). The spike must show an
+  orchestrator spawning three or more differentiated micro-cells
+  unattended, each holding only its shape.
+
+The three claims above are necessary but not the point; these two decide
+whether the architecture is worth building for the maintainer's own flow.
+
 ## 2. Concrete spike scope
 
 Build the smallest possible end-to-end demonstration:
 
 - A minimal warden binary that mints a GitHub App installation token
-  scoped to one repo, from one hardcoded pack.
+  scoped to one repo, from a hardcoded pack (it serves all of the packs
+  below, one mint at a time).
 - A `publish-pr` micro-cell image that holds `git`, `gh`, the minted
   token, a read-only mount of a git bundle, and nothing else.
 - A coding cell (Workcell-shaped) that produces a bundle on exit and
@@ -49,10 +69,19 @@ Build the smallest possible end-to-end demonstration:
   inspects bundle → warden mints token → micro-cell launches with
   bundle mount and token → `git push` + `gh pr create` → micro-cell
   exits → warden revokes token.
+- A **host-side push path** as the A/B comparison: the launcher pushes
+  the same reviewed refs directly from the host, no bundle and no
+  publish micro-cell, to test whether the bundle handoff is necessary
+  for the "no creds in coding cell" property.
+- The **three or more hardcoded packs** (e.g., `readonly`, `pr-comment`,
+  `publish-pr`) needed to show an orchestrator spawning differentiated
+  micro-cells unattended in one session.
 
-One pack. One repo. One end-to-end run. (The handoff is additionally
-stress-tested across a few repo shapes as fixtures; see the build
-sequence below.) No pack format, no team rollout, no schema
+A few hardcoded packs (the three or more needed to show one differentiated
+orchestration), one repo, one unattended multi-cell run, plus the
+host-side-push comparison. (The handoff is additionally stress-tested
+across a few repo shapes as fixtures; see the build sequence below.)
+Still no pack *format*, no validation, no team rollout, no schema
 versioning, no setup wizard. Those are Phase 1.
 
 ### Build sequence
@@ -60,8 +89,11 @@ versioning, no setup wizard. Those are Phase 1.
 Sequence the work riskiest-first, so a kill criterion fires in week 1
 if it is going to fire at all. Do not build the happy-path end-to-end
 run first and discover a structural problem in week 3. The first three
-steps are the spike's real test; steps 4-8 are wiring and verification
-that only need to exist if the first three pass.
+steps attack the structural kill criteria early. The host-side-push A/B
+(Step 1) and the orchestration demonstration (Step 8) test the two
+questions that decide whether the architecture earns its complexity
+(§1); steps 4-9 are wiring and verification that only need to exist if
+the structural claims hold.
 
 Provisioning a control is not testing it. Where the design leans on a
 control (branch protection, TTL expiry, credential revocation, the
@@ -74,11 +106,11 @@ create the GitHub App and install it on one test repo with branch
 protection on the default branch. Stand up three repo variants to
 exercise the handoff: a plain single-module repo, a repo with a
 submodule, and a repo with a git-LFS-tracked file. These three are
-handoff fixtures that stress bundle behavior for kill criterion 1; the
-demonstration itself stays one pack minting for one target repo (§2).
-They are distinct repos by necessity (a submodule repo and an LFS repo
-are different repos, not states of one), used only to exercise the
-handoff, not as additional demonstration targets. The design (§7)
+handoff fixtures that stress bundle behavior for kill criterion 1,
+distinct from the three or more packs the orchestration uses (§2). They are
+distinct repos by necessity (a submodule repo and an LFS repo are
+different repos, not states of one), used only to exercise the handoff,
+not as additional demonstration targets. The design (§7)
 flags submodules and LFS as the shapes `git bundle` does not serialize
 cleanly, so the spike must hit them, not only the clean case.
 
@@ -95,7 +127,15 @@ that were never transferred). Also push by hand to the protected
 default branch and confirm the server rejects it; design §5 and §9
 make that server-side rejection load-bearing, so the spike must fire
 it, not just configure it. If a variant cannot push a correct tree with
-no contained workaround, kill criterion 1 has fired in week 1.
+no contained workaround, the bundle path has failed for that shape; the
+host-side-push A/B below decides whether that is a redesign or a kill.
+
+As the A/B, push the same reviewed refs directly from the host (no
+bundle, no micro-cell) and confirm it reaches the test repo with the
+coding cell still holding no credential. If host-side push works where
+the bundle failed, that is a **redesign** (drop the bundle, §3), not a
+kill; kill criterion 1 fires only if neither path moves reviewed state
+safely.
 
 **Step 2. Raw launch-overhead floor (day 4). Early signal for kill
 criterion 2.** Before the warden exists, build a throwaway minimal
@@ -119,8 +159,9 @@ resolve it. If subsetting drags in the full toolchain or takes more
 than a few days, kill criterion 3 has fired.
 
 **Step 4. Minimal warden mint, expiry, and revoke (week 2).** A warden
-binary that, from one hardcoded pack, mints a GitHub App installation
-token scoped to the one repo. Resolve the target repo from
+binary that, from a hardcoded pack, mints a GitHub App installation
+token scoped to the one repo. Start with `publish-pr` for the single
+publish path; Step 8 adds the other packs for the orchestration. Resolve the target repo from
 launcher-held session state, not from a value the cell or agent passes,
 even though it is hardcoded for the spike; this exercises the host-side
 parameter-resolution shape the design (§1, §5) makes load-bearing, so
@@ -152,17 +193,18 @@ read-only, and neither cell can write where the other reads.
 sequences: coding cell exits and drops the bundle, warden inspects and
 binds the hash, warden mints the token, micro-cell launches with the
 bundle mount and token, `git push` + `gh pr create`, micro-cell exits,
-warden revokes. One pack, one repo, one run.
+warden revokes. This wires the single publish path (one pack, one repo,
+one run); Step 8 exercises the differentiated orchestration across the
+other packs.
 
 **Step 7. End-to-end runs, isolation, and authoritative timing (week
 3).** Run the full end-to-end sequence once, on the plain repo. For
 the submodule and LFS variants, re-run only the handoff-and-push path
 under the warden (bundle create, inspect, hash-bind, mount, push), not
 the full mint-and-PR-create demonstration, to confirm the Step 1
-findings hold once the warden is in the path. This keeps the
-demonstration at one pack, one repo, one full run while still stressing
-the shape-dependent handoff. Verify cross-cell filesystem isolation
-directly:
+findings hold once the warden is in the path. This keeps the publish
+demonstration to one full run while still stressing the shape-dependent
+handoff. Verify cross-cell filesystem isolation directly:
 confirm the micro-cell has no filesystem path to the coding cell's
 workspace and the reverse (claim 1 and design §7 make shared-filesystem
 absence the property under test, not an assumption). Take the
@@ -175,15 +217,30 @@ local image warmth cannot reduce. Kill criterion 2 is about launch
 overhead, so a network-bound p90 from the remote calls is not misread
 as a local-launch failure against the §3 hardware threshold.
 
-**Step 8. Capture evidence and make the call (end of week 3).** Write
-`docs/spike-results.md` with the §4 evidence plus the negative-test
-results this sequence adds: the timing breakdown (including the Step 7
-authoritative number), image size and callable surface, the
-branch-protection rejection, the TTL-expiry and revoke-invalidation
-checks, the hash-mismatch refusal, the filesystem-isolation check, any
-divergence from design §7, and any §9 open question the spike's
-evidence informs, captured as input to design §9 rather than decided
-here. State the kill-or-commit decision against §3.
+**Step 8. Differentiated orchestration, unattended (week 3). The
+load-bearing test.** With the three or more hardcoded packs (e.g., `readonly`,
+`pr-comment`, `publish-pr`), have an orchestrator spawn three or more
+differentiated micro-cells in one session with no per-call human input:
+each mints only its pack's shape, none holds more capability than its
+operation needs, and the planner holds none. This is the one thing
+existing tooling does not give (`docs/vision.md` §2.4) and the spike's
+load-bearing kill criterion (§3). Capture whether the pack model
+expressed the shapes cleanly, whether any step needed a human prompt it
+should not have, and whether the orchestration retired a real
+long-lived-credential habit in the maintainer's own flow.
+
+**Step 9. Capture evidence and make the call (end of week 3).** Write
+`docs/spike-results.md` with the §4 evidence plus the results this
+sequence adds: the timing breakdown (including the Step 7 authoritative
+number), image size and callable surface, the branch-protection
+rejection, the TTL-expiry and revoke-invalidation checks, the
+hash-mismatch refusal, the filesystem-isolation check, the
+host-side-push A/B comparison (Step 1) and whether the bundle handoff
+should be dropped, the unattended-orchestration outcome (Step 8), any
+divergence from design §7, and any §9 open question the spike's evidence
+informs, captured as input to design §9 rather than decided here. State
+the kill-or-commit decision against §3, leading with the
+differentiated-value criterion.
 
 ## 3. Kill criteria
 
@@ -199,9 +256,26 @@ end of spike:
 - **Tool-binary subsetting proves materially harder than expected.**
   Building the `publish-pr` image takes more than a few days, or
   produces an image that drags in the full toolchain by default.
+- **The differentiated value does not materialize.** An orchestrator
+  cannot spawn three or more differentiated micro-cells unattended
+  without per-call human input, or the pack model cannot express the
+  shapes the orchestration needs. For a personal project this is the
+  load-bearing criterion: it is the one thing existing tooling does not
+  already give (`docs/vision.md` §2.4).
 
-Failing one is enough. Failing two is a redesign. Failing three is
-a rethink of the project.
+On the handoff: if the bundle handoff has state issues *but* the
+host-side push path (§2) moves reviewed state safely out of the
+credential-free coding cell, that is a **redesign signal (drop the
+bundle), not a kill.** The bundle criterion fires only if neither path
+works.
+
+The differentiated-value criterion failing is a rethink of the project;
+it is the point. Latency or tool-subsetting failing is a kill for the
+micro-cell model as designed. The bundle criterion is the soft one: it
+fires only if neither the bundle nor host-side push can move reviewed
+state safely out of the credential-free coding cell; a bundle-only
+failure with host-side push working is a redesign (drop the bundle), not
+a kill.
 
 ## 4. Evidence to capture
 
@@ -225,8 +299,10 @@ not before).
 Explicitly. If the spike sprawls into these, it is no longer a spike:
 
 - Pack format finalization, validation, or `workcell pack validate`.
+  (The spike hardcodes the three or more packs the orchestration needs; it
+  not build the format.)
 - Setup wizard for GitHub App creation.
-- More than one pack.
+- More packs than the orchestration demo needs (it hardcodes three).
 - Team rollout, signing, or `workcell pack approve`.
 - AWS or GCP providers.
 - Detached-session UX or pending-confirm queues.
@@ -235,10 +311,13 @@ Explicitly. If the spike sprawls into these, it is no longer a spike:
 ## 6. What success looks like
 
 End of week 3: one terminal session demonstrates an agent in a coding
-cell making a change, exiting, and the workspace's PR appearing on
-GitHub via a separate micro-cell that lived for under a minute. The
-spike-results doc says "kill criteria did not fire; commit Phase 1
-with a 12-week ceiling."
+cell making a change and exiting, the workspace's PR appearing on GitHub
+via a separate short-lived micro-cell, and an orchestrator spawning
+three or more differentiated micro-cells unattended, each holding only
+its shape. The spike-results doc records which handoff path won (bundle
+vs host-side push) and says "kill criteria did not fire; the
+differentiated value is real in the maintainer's own flow; commit Phase
+1 with a 12-week ceiling."
 
 What failure looks like: end of week 3, spike-results doc says "kill
 criterion N fired; here is the evidence; the design needs rework

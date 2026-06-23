@@ -6,13 +6,21 @@
 > repo's premise and whether it has real value.
 
 This doc records a deliberate attempt to kill the project's premise and
-to find where, honestly, the value is. It is the input to the
-demand-validation gate in `docs/strategy.md` §8 and it forced the
-narrowing of `docs/vision.md` §2.5.
+to find where, honestly, the value is. It forced the narrowing of
+`docs/vision.md` §2.5 and the re-scope of `docs/spike.md`. §1-§7 are the
+analysis as it stood; **§8 records the maintainer's decision, which
+supersedes the demand recommendation** (this is a personal project;
+dogfooding is the demand test).
 
 ---
 
 ## 1. Verdict
+
+> **Superseded by §8 for the demand question.** The analysis below
+> concluded "validate demand first"; the maintainer then declared this a
+> personal project, so dogfooding is the demand test and the external
+> probe is out of scope. The scope and architecture findings (§4) still
+> stand and are acted on.
 
 **Validate demand first. The premise has a real value kernel, but it is
 materially narrower than the docs claimed, and the demand for the broad
@@ -78,11 +86,11 @@ differentiated value is real but narrow and rests on unproven demand.
   machinery. `docs/vision.md` §1.4 says Workcell already runs host-side
   `publish-pr` with pre-approved guardrails.
 - **Critical/High — the git-bundle handoff is disproportionate.** It is
-  the project's own hardest component and a Phase 0 kill criterion
-  (`docs/design.md` §7). Workcell's existing host-side push of reviewed
+  the project's own hardest component and a Phase 0 redesign signal
+  (`docs/design.md` §7): Workcell's existing host-side push of reviewed
   state gets the same "no creds in coding cell" property without
   serializing repo history and its LFS / submodule / monorepo failure
-  modes.
+  modes. The re-scoped spike A/Bs the two (`docs/spike.md` §3).
 - **High — premature while Workcell is pre-1.0.** Beyond the calendar
   risk in `docs/strategy.md` §5, the Warden depends on Workcell-facing
   contracts (`docs/strategy.md` §1: pack discovery, session integration,
@@ -109,27 +117,54 @@ machinery is justified by the unproven part of the demand.
 1. **Do not greenlight Phase 1 build on current evidence.** Validate
    external demand first: interview 3-5 Workcell adopters about their
    real credential posture. Cheap, pre-build, and it directly tests the
-   `docs/discovery.md` §6 open assumptions. Recorded as a gate in
-   `docs/strategy.md` §8.
+   `docs/discovery.md` §6 open assumptions. *(Superseded for this
+   personal project; see §8. Dogfooding is the demand test, so this
+   external probe is out of scope and `docs/strategy.md` §8 is reframed
+   as a dogfooding gate.)*
 2. **Narrow the claims to what is earned.** Done: `docs/vision.md` §2.5
    no longer claims "every team" or "impossible today"; it scopes the
    claim to "underserved for local autonomous coding agents with
    sub-agent topologies, shown at n=1."
 3. **Re-scope the test to the irreducible claim** (an orchestrator
    spawns three or more differentiated micro-cells unattended, already a
-   `docs/strategy.md` §6 criterion) plus the real bet (shape-review
-   quality), and consider deferring the bundle handoff in favor of
-   host-side push until the sub-agent value is shown. Not yet applied;
-   a decision for the maintainer.
+   `docs/strategy.md` §6 criterion), and A/B the bundle handoff against
+   host-side push. *(Applied in part; see §8 and `docs/spike.md`. The
+   spike tests the irreducible sub-agent claim and the handoff A/B. The
+   "real bet" of shape-review quality and shape drift needs real
+   pack-authoring over time and is NOT spike-testable; it remains a
+   Phase 1 concern.)*
 
 ## 7. What this forced
 
 - `docs/vision.md` §2.5: narrowed the demand and "impossibility" claims
-  to earned language, with pointers to discovery and the demand gate.
-- `docs/strategy.md` §8: added a demand-validation gate before Phase 1,
-  and narrowed "makes bounded autonomy possible" to "ergonomic for
-  orchestrated coding agents."
+  to earned language; reframed for the personal-project stance (§8).
+- `docs/strategy.md` §8: a gate before Phase 1, reframed from external
+  demand to dogfooding (§8), and narrowed "makes bounded autonomy
+  possible" to "ergonomic for orchestrated coding agents."
+- `docs/spike.md`: re-scoped to test the irreducible sub-agent claim and
+  to A/B the bundle handoff against host-side push (§6, item 3).
 
-Item 3 (re-scope the spike and reconsider the bundle handoff) is left
-open for the maintainer; it changes the architecture direction and is
-not a honesty-fix the way items 1-2 are.
+## 8. Decision (maintainer)
+
+This is a **personal project.** The maintainer accepts **dogfooding as
+the demand test** (`docs/strategy.md` §3): if the Warden changes the
+maintainer's own daily flow, that justifies building it. External-market
+demand is explicitly out of scope, so converged-action item 1 (the
+external demand probe) is superseded, and `docs/strategy.md` §8 is a
+dogfooding gate, not a market gate.
+
+Declaring the project personal resolves only the demand finding. The
+analysis in §4 still stands, and the scope and architecture findings are
+**accepted, not dismissed:**
+
+- The differentiated value is the sub-agent capability-per-shape topology
+  (§3); the git-bundle handoff may be disproportionate (§4).
+- So converged-action item 3 is **applied**: the Phase 0 spike is
+  re-scoped to prove the irreducible sub-agent claim and to A/B the
+  bundle handoff against host-side push, testing the most expensive,
+  least-certain part first (`docs/spike.md`).
+
+The honest claim-scoping in `docs/vision.md` (§2.5: underserved not
+impossible; the primitives exist, the packaging does not) stands
+regardless of the personal-project framing. It is accurate, not a demand
+hedge.

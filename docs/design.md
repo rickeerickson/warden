@@ -340,10 +340,13 @@ Submodules carry the gitlink but not the submodule objects, git-LFS
 carries the pointer but not the blob, and a bundle from a shallow or
 partial clone is incomplete or rejected. Large monorepos produce
 multi-GB bundles where the only named control (size limits) turns a
-too-large repo into a hard handoff failure. Bundle-handoff problems
-are an explicit Phase 0 kill criterion (`docs/spike.md` §3), so the
-spike must run the handoff against a repo with submodules and LFS, not
-only a clean single-module repo, before treating the bundle as the
+too-large repo into a hard handoff failure. Bundle-handoff problems are
+a Phase 0 redesign signal, not necessarily a project kill: the spike
+A/Bs the bundle against host-side push (`docs/spike.md` §3), and if
+host-side push moves reviewed state safely out of the credential-free
+coding cell, the bundle is dropped rather than the project. Either way
+the spike must run the handoff against a repo with submodules and LFS,
+not only a clean single-module repo, before treating the bundle as the
 settled handoff primitive.
 
 ## 8. Threat model addition

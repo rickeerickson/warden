@@ -178,10 +178,12 @@ The maintainer has this problem today: two coding agents in daily use
 with credential sprawl, and a responsible-disclosure workflow where the
 wrong default credential can push a PoC publicly instead of privately
 (see `docs/discovery.md`). That pain is real and validated at n=1.
-Whether other teams feel it strongly enough to adopt a new tool is **not
-yet shown**. Discovery is self-discovery, and external demand is an
-open assumption this project tests before committing to a build (see
-`docs/strategy.md` §8 and `docs/premise-test.md`).
+This is a personal project: the bar is whether the Warden changes the
+maintainer's own daily flow (dogfooding), not external adoption.
+External-market demand is unproven and explicitly out of scope (see
+`docs/strategy.md` §8 and `docs/premise-test.md` §8). The point is to fix
+the maintainer's credential posture; if other teams have the same
+problem, good, but that is not the test.
 
 The honest scope of the claim: bounded autonomy for local autonomous
 coding agents, especially orchestrated sub-agent trees, is
