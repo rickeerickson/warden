@@ -1,21 +1,24 @@
 # Spike results — Workcell Warden Phase 0
 
 > **Stage:** Spike evidence (see `docs/spike.md` §4).
-> **Status:** Architecture validated; commit signal. Kill criteria 1-3
-> (all four KC1 shapes), the inspection/hash-binding control (Step 5),
-> the load-bearing differentiated-value orchestration (Steps 6+8), and
-> the VM-backed per-cell latency (Step 7, measured on Workcell's colima
-> runtime) all ran with no kill firing. The **only** unexecuted piece is
-> the real GitHub installation-token scope/TTL/revoke (Step 4, and the
-> mint network slice of Step 7), which is provably gated on a browser
-> action to create a GitHub App (`docs/spike-github-app-setup.md`).
+> **Status: Conditional pass.** Structural feasibility holds: kill
+> criteria 1-3 (all four KC1 shapes), the inspection/hash-binding control
+> (Step 5), the orchestration *mechanics* (Steps 6+8), and VM-backed
+> per-cell latency (Step 7 launch component, on colima) all ran with no
+> kill firing. But the **credential authority the Warden exists to be —
+> mint a scoped, time-bound, revocable token the cell holds — is
+> unverified**: Step 8 used a docker-mount stand-in (a different,
+> arguably easier mechanism), and Step 4 (real scope/TTL/revoke) never
+> ran. Commit to Phase 1 is therefore **conditional on Step 4 passing
+> its gate** (see the Decision section), not clean. The ~1h GitHub
+> installation-token TTL floor is a live design risk against the design's
+> sub-hour packs.
 > **Date:** 2026-06-23.
 
 This doc captures real evidence from executing `docs/spike.md`. The three
 structural kill criteria (handoff, launch latency, tool-subsetting) were
 run locally with git and Docker, no GitHub App required. The
-credentialed steps (4, 6-9) and the LFS handoff variant are blocked on
-prerequisites noted below.
+credentialed steps (4, 6-9) are blocked on prerequisites noted below.
 
 Experiment scripts: `scratchpad/spike-step1*.sh`, `spike-step23.sh`
 (throwaway; fixtures under `/tmp`). Numbers are from this maintainer's
@@ -70,12 +73,15 @@ on correctness alone, host-side push matches the bundle for plain repos
 and ties on submodules, while avoiding the bundle's shallow-clone trap.
 The bundle's claimed advantage was the security property (no credential
 in the coding cell, plus a warden inspection gate). Host-side push also
-keeps credentials out of the coding cell (the host pushes), and the host
-can inspect refs before pushing. **So far the evidence leans toward
-host-side push being sufficient and the bundle being a candidate to
-drop** (`docs/spike.md` §3 redesign signal). This is preliminary;
-confirm against the LFS case and the real warden inspection gate before
-deciding.
+keeps credentials out of the coding cell (the host pushes). But the
+inspection gate is **not** equivalent: the bundle is an immutable
+artifact the warden hash-binds (Step 5), while host-side push from a
+mutable workspace has nothing to hash-bind, so dropping the bundle would
+also drop the validated Step 5 TOCTOU control unless an equivalent
+host-side inspection gate is designed first. So the A/B leans toward
+host-side push **on correctness only**; "drop the bundle" is an open
+redesign question (`docs/spike.md` §3 redesign signal), not a
+conclusion.
 
 KC1 verdict: **does not fire** (all four shapes tested). Plain works on
 both paths. Submodule and LFS are handoff limitations that apply
@@ -170,10 +176,12 @@ requirement for write-discipline).
 Method: a local stand-in for the credential plane. Upstream is a local
 bare repo; "minting a scoped credential" is modeled by the launcher
 controlling each micro-cell's Docker mounts (capability by construction,
-which is stronger than a token the cell holds); micro-cells are Docker
-containers. This tests the **architecture** (capability-per-shape,
-host-side resolution, isolation, unattended orchestration), **not**
-GitHub's real token TTL/revoke (that is Step 4, still App-gated).
+a different mechanism than a real token the cell holds); micro-cells are
+Docker containers. This tests the orchestration **mechanics**
+(capability-per-shape wiring, host-side resolution, isolation, unattended
+orchestration). It does **not** test the credential authority (real
+token scope, custody, TTL, revoke), which is itself an architecture
+question and gates the commit (Step 4, App-gated).
 
 An orchestrator spawned **three differentiated micro-cells unattended**:
 
@@ -193,40 +201,59 @@ Cross-checks:
   "requested" a different target path; the launcher ignored it and used
   its own host-held mapping. The agent could not retarget the credential
   (design §1, §8).
-- **Unattended, with teardown.** All three cells ran with no per-call
-  human input; `--rm` removes each cell's access on exit (the revoke
-  analogue).
+- **Unattended.** All three cells ran with no per-call human input.
+  `--rm` removes the *mount*, which is **not** a credential revoke: a
+  real minted token the cell had copied could outlive teardown, and
+  whether `warden revoke` invalidates a live token mid-TTL is exactly
+  what Step 4 must test.
 
 **Differentiated-value kill criterion (spike §3, the load-bearing one):
-does not fire.** The orchestration of ≥3 differentiated, isolated,
-unattended micro-cells works. What the local stand-in does not prove is
-GitHub's specific token TTL/revoke behavior (Step 4) and VM-backed
-latency (Step 7); those are provider/runtime details, not architecture
-questions.
+the orchestration *mechanics* do not fire.** An orchestrator can spawn
+≥3 differentiated, isolated, unattended cells. But the isolation here is
+by docker mount (capability by construction), a **different and easier
+mechanism** than the Warden's actual model: mint a real scoped token
+*into* the cell. The mock cannot show token over-scoping, exfiltration,
+replay, or whether revoke invalidates a live token. So the mechanics
+hold; the capability-shape-per-token claim (vision §2.4) that is the
+actual differentiated value stays **unverified** until Step 4 runs
+against real GitHub.
 
 ---
 
-## Structural read so far
+## Structural read
 
-All three structural kill criteria are **not firing** on the evidence to
-date:
+The structural kill criteria are **not firing**:
 
 - KC1 handoff: all four shapes tested; plain works on both paths; the
-  bundle shows no unique advantage and one unique trap (shallow);
-  submodule and LFS are a wash (separate object stores).
-- KC2 latency: 0.16s container floor, far under 10s; VM overhead TBD.
-- KC3 subsetting: 24.7 MB image, trivial; coarse subcommand boundary
-  noted.
-- Differentiated value (the load-bearing criterion): ≥3 differentiated
-  micro-cells orchestrated unattended with capability isolation and
-  host-side resolution; does not fire.
+  bundle shows no unique correctness advantage and one unique trap
+  (shallow); submodule and LFS are a wash (separate object stores).
+- KC2 latency: 0.13-0.16s per-cell launch (container floor and real
+  colima), far under 10s; the GitHub mint round-trip is unmeasured.
+- KC3 subsetting: 24.7 MB image, trivial; coarse subcommand boundary.
+- Differentiated-value *mechanics*: ≥3 differentiated cells orchestrated
+  unattended with isolation and host-side resolution.
 
-**The architecture is not structurally broken on the evidence to date.**
-Every kill criterion, including the load-bearing differentiated-value
-one, holds. This is a **commit** signal on structural feasibility, with
-the bundle-vs-host-side-push A/B tilting toward dropping the bundle. The
-open items (Step 4 real-token behavior, Step 7 VM latency) are provider
-and runtime details, not architecture risks.
+**This is a conditional pass, not a clean commit.** The architecture is
+not *structurally* broken: the plumbing around the credential plane
+works. But the Warden's defining function — mint and bound a real
+credential — has **zero provider evidence**:
+
+- Step 8's isolation is mount-based (capability by construction), a
+  different mechanism than a token the cell holds; it cannot validate
+  real token scope, custody, exfiltration, or revoke.
+- `--rm` is not a revoke; the live-token-after-exit question is untested.
+- The ~1h installation-token TTL floor (a real GitHub limit, documented
+  in `spike.md` Step 4 but **unmeasured** here) would break the design's
+  600s `publish-pr` and 60s `pr-comment` packs by 6-60x, and with them
+  the §5/§8 blast-radius argument. That is an **architecture** finding,
+  not a provider detail.
+
+The bundle-vs-host-side-push A/B leans toward host-side push **on
+correctness only**, and that lean is not yet safe to act on: host-side
+push from a mutable workspace has no immutable artifact to hash-bind, so
+dropping the bundle would also drop the Step 5 TOCTOU gate unless an
+equivalent host-side inspection control is designed first. Treat "drop
+the bundle" as an open redesign question, not a conclusion.
 
 ## Step 4 / Step 7 mint — the GitHub-App gate, demonstrated
 
@@ -245,30 +272,85 @@ There is no `POST /apps` REST endpoint and `gh` cannot create an App.
 So this step is gated on the human steps in
 `docs/spike-github-app-setup.md`; `spike/step4-mint.sh` runs immediately
 after. The local Step 8 models scoped credentials by construction (the
-launcher controls capability), which the spike treats as sufficient for
-the *architecture* question; the GitHub-token specifics are provider
-validation for Phase 1.
+launcher controls capability). That is **not** sufficient for the
+architecture question: real scope/TTL/revoke is the authority primitive
+the Warden claims to bound, so Step 4 is architecture-relevant and gates
+the commit, not deferrable as a provider detail. The ~1h TTL floor is a
+GitHub fact (installation tokens expire at one hour, not caller-
+shortenable) but is **unmeasured by this spike** and must be confirmed
+against the design's sub-hour packs.
 
 ## Blocked / remaining
 
-The architecture questions are answered locally. What remains is
-GitHub-provider validation and the real implementation, not structural
-risk:
+The *structural* questions are answered locally. What remains is the
+**credential authority** (the Warden's core) plus the real
+implementation. These are load-bearing, not provider trivia:
 
-- **Real GitHub token behavior (Step 4)** — needs a GitHub App created
-  and installed (browser action on the maintainer's account; cannot be
-  automated). `docs/spike-github-app-setup.md` is the checklist;
-  `spike/step4-mint.sh` is ready to run after. This validates GitHub's
-  actual scope/TTL/revoke, the one thing the local stand-in models
-  rather than proves.
+- **Real GitHub token authority (Step 4)** — the gate. Needs a GitHub
+  App created and installed (browser action; cannot be automated).
+  `docs/spike-github-app-setup.md` is the checklist; `spike/step4-mint.sh`
+  runs after. It measures whether the minted token is scoped to one repo
+  + the two permissions (not over-granting), whether revoke invalidates
+  a live token, and the real TTL. The local stand-in models none of
+  these.
 - **End-to-end against real GitHub (Steps 6-9 on GitHub)** — the local
-  orchestration (above) proves the architecture; re-running it against a
-  real installation token + GitHub remote confirms the provider
-  integration.
+  orchestration proved the *mechanics*; re-running against a real
+  installation token validates the credential plane, and fires the
+  branch-protection negative test the host-side-push A/B needs.
 - **VM-backed latency (Step 7)** — done for the launch component:
-  measured ~0.13s per micro-cell on Workcell's colima runtime (VM boot
-  42.8s is a one-time per-session cost). Only the GitHub mint network
-  round-trip remains, which is part of the Step 4 gate.
-- **Warden binary** — the prototypes (Step 5 inspection/hash-binding,
-  Step 8 launcher/orchestration, Step 4 mint) are validated as shell;
-  they need porting into the real warden with mint/revoke.
+  ~0.13s per micro-cell on colima (VM boot 42.8s is one-time per
+  session). The GitHub mint round-trip is unmeasured and part of the
+  Step 4 gate.
+- **Warden binary** — the Step 5 (inspection/hash-binding) and Step 8
+  (launcher/orchestration) prototypes ran and passed as shell;
+  `spike/step4-mint.sh` is written but **unrun** (syntax-checked only,
+  pending the App). All need porting into the real warden with
+  mint/revoke.
+
+## Decision
+
+The spike's kill-or-commit call against `spike.md` §3 (the Step 9
+"make the call" step), stated honestly after an adversarial critique of
+an earlier "commit / validated" verdict. The real decision space is
+four-way, not two:
+
+1. **Commit-clean** — architecture validated, build Phase 1. *Not
+   supported*: the credential authority has zero provider evidence.
+2. **Commit-conditional (recommended)** — accept the structural evidence
+   and commit to Phase 1 *gated* on Step 4 passing, with the falsifier
+   below.
+3. **Redesign** — the host-side-push A/B and the ~1h-TTL floor may force
+   credential-plane or handoff redesign before Phase 1.
+4. **Stop** — this is a personal dogfooding project; harvest the value
+   already shown and build no further.
+
+**Recommended: commit-conditional.** The structural plumbing is a fair
+structural signal; the credential authority is unproven but cheap to
+test. Gate Phase 1 on Step 4 against a real GitHub App.
+
+**Falsifier — what flips this to redesign/kill of the credential plane.**
+Two conditions are *measured* by Step 4 against a real GitHub App:
+
+- the installation token grants more than `contents:write` +
+  `pull_requests:write` on the one workspace repo (it over-grants), or
+- `warden revoke` (DELETE `/installation/token`) does not invalidate the
+  token: the same call (e.g. `GET /repos/<repo>`) that returns 200 with
+  the token before revoke does not return 401 after.
+
+A third condition is **already known, not pending Step 4**: GitHub
+installation tokens have a fixed ~1h minimum TTL, while the design's
+packs specify 60s (`pr-comment`) and 600s (`publish-pr`). Those sub-hour
+TTLs are therefore **already unenforceable** on this provider, so the
+design owes a TTL reconciliation now, independent of Step 4: drop
+sub-hour packs and re-derive the §5/§8 blast radius, switch credential
+type, or move to a host-side proxy that never hands a bearer token to
+the cell. (The proxy model also dissolves the over-grant and revoke
+risks above, at the cost of the design's "not a network service / cell
+has no channel to the warden" lines.)
+
+If either measured condition fires, or the TTL reconciliation is not
+made, the commit does not hold.
+
+**Hold the push** of this conditional verdict to the shared remote until
+it is labeled conditional (the repo's lower-assurance-lane discipline);
+do not publish "validated."

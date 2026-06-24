@@ -1,20 +1,25 @@
 # Spike — Workcell Warden Phase 0
 
 > **Stage:** Spike (see `docs/cycle.md`)
-> **Status:** Architecture validated; commit signal. Kill criteria 1-3
-> (all four KC1 shapes), the inspection/hash-binding control (Step 5),
-> the differentiated-value orchestration (Steps 6+8), and VM-backed
-> per-cell latency (Step 7, on Workcell's colima runtime) ran with no
-> kill firing; see `docs/spike-results.md`. The only unexecuted piece is
-> the real GitHub installation-token scope/TTL/revoke (Step 4), provably
-> gated on a browser action to create a GitHub App
+> **Status: Conditional pass.** Structural kill criteria 1-3 (all four
+> KC1 shapes), the inspection/hash-binding control (Step 5), the
+> orchestration mechanics (Steps 6+8), and VM-backed per-cell latency
+> (Step 7 launch, on colima) ran with no kill firing; see
+> `docs/spike-results.md`. But the credential authority (mint/scope/
+> TTL/revoke) was tested only with a docker-mount stand-in; the real
+> Step 4 never ran, so commit to Phase 1 is conditional on a Step 4
+> gate with a stated falsifier (see `docs/spike-results.md` Decision).
+> Step 4 is gated on creating a GitHub App
 > (`docs/spike-github-app-setup.md`).
 > **Depends on:** `docs/vision.md`, `docs/strategy.md`, `docs/design.md`
 > **Time-box:** 2–3 weeks of focused work
 
 A spike answers a different question from a design or a build:
 **is the architecture structurally broken?** If yes, stop. If no,
-commit to Phase 1.
+commit to Phase 1. The credential authority (real token scope/TTL/revoke)
+is part of "broken or not", so a clean *structural* run with that plane
+still untested is a **conditional** commit, not a clean one (see the
+Decision in `docs/spike-results.md`).
 
 This is a kill-or-commit decision point. Do not turn the spike into
 the start of an MVP.
@@ -45,21 +50,31 @@ the design can't paper over.
 For this personal project the spike's purpose is sharper than "does the
 plumbing run." A premise stress-test (`docs/premise-test.md`) found that
 most of the claimed value is reachable without the Warden's machinery,
-and that the architecture earns its complexity on two questions only:
+and that the architecture earns its complexity on three questions:
 
+- **Does the credential authority hold?** The Warden exists to mint a
+  scoped, time-bound, revocable token the cell holds. The spike must show
+  (Step 4, against a real GitHub App) that the minted token is scoped to
+  one repo + the named permissions, that revoke invalidates a live token,
+  and that the provider TTL is compatible with the design's packs. This
+  is the load-bearing question, and it is the one the local run could not
+  answer (see `docs/spike-results.md` Decision).
 - **Is the bundle handoff necessary?** Pushing the same reviewed refs
   host-side (as Workcell's `publish-pr` already does) also keeps
   credentials out of the coding cell. The spike A/Bs the bundle handoff
   against host-side push; if host-side push gives the same property with
-  less machinery, the bundle is not load-bearing and should be dropped.
+  less machinery, the bundle is not load-bearing and should be dropped
+  (but only if an equivalent host-side inspection gate replaces Step 5's
+  hash-binding).
 - **Does the differentiated value show up?** The one thing existing
   tooling does not give is a pre-approved, differentiated capability
   *shape per sub-agent* (`docs/vision.md` §2.4). The spike must show an
   orchestrator spawning three or more differentiated micro-cells
   unattended, each holding only its shape.
 
-The three claims above are necessary but not the point; these two decide
-whether the architecture is worth building for the maintainer's own flow.
+The three structural claims above are necessary but not the point; these
+three decide whether the architecture is worth building for the
+maintainer's own flow, and the credential-authority one is the gate.
 
 ## 2. Concrete spike scope
 
@@ -263,6 +278,13 @@ end of spike:
 - **Tool-binary subsetting proves materially harder than expected.**
   Building the `publish-pr` image takes more than a few days, or
   produces an image that drags in the full toolchain by default.
+- **The credential authority cannot be bounded (the Step 4 gate).**
+  Against a real GitHub App, the minted installation token over-grants
+  beyond `contents:write` + `pull_requests:write` on the one repo, or
+  revoke does not invalidate a live token, or the provider's minimum TTL
+  (~1h) exceeds the design's pack TTLs and the design will not drop
+  sub-hour packs. Any of these is a credential-plane redesign, not a
+  provider footnote. (See the falsifier in `docs/spike-results.md`.)
 - **The differentiated value does not materialize.** An orchestrator
   cannot spawn three or more differentiated micro-cells unattended
   without per-call human input, or the pack model cannot express the
@@ -322,10 +344,13 @@ cell making a change and exiting, the workspace's PR appearing on GitHub
 via a separate short-lived micro-cell, and an orchestrator spawning
 three or more differentiated micro-cells unattended, each holding only
 its shape. The spike-results doc records which handoff path won (bundle
-vs host-side push) and says "kill criteria did not fire; the
-differentiated value is real in the maintainer's own flow; commit Phase
-1 with a 12-week ceiling."
+vs host-side push) and the kill-or-commit call. A clean run of the
+structural steps is a **conditional** commit: it still needs Step 4 (the
+real installation-token scope/TTL/revoke against a GitHub App) to pass
+its falsifier before Phase 1 is unconditional. See the Decision in
+`docs/spike-results.md`.
 
-What failure looks like: end of week 3, spike-results doc says "kill
-criterion N fired; here is the evidence; the design needs rework
-before Phase 1 is justified."
+What failure looks like: end of week 3, the spike-results doc says
+either "structural kill criterion N fired" or "the Step 4 credential
+gate failed (over-grant / revoke / TTL) per the falsifier" — here is the
+evidence; the design needs rework before Phase 1 is justified.

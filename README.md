@@ -61,16 +61,17 @@ working in this repo.
 
 ## Status
 
-The **Phase 0 spike has validated the architecture — a commit signal.**
-The structural kill criteria (handoff, launch latency, tool-subsetting),
-the warden's inspection/hash-binding control, the load-bearing
-differentiated-value orchestration (three differentiated micro-cells,
-unattended, capability-isolated), and VM-backed per-cell latency
-(measured on Workcell's colima runtime) all ran with no criterion
-firing; evidence is in [`docs/spike-results.md`](docs/spike-results.md).
-The only unexecuted piece is the real GitHub installation-token behavior
-(scope/TTL/revoke), provably gated on a browser action to create a
-GitHub App via
+The **Phase 0 spike is a conditional pass.** The structural kill criteria
+(handoff, launch latency, tool-subsetting), the warden's
+inspection/hash-binding control, the orchestration mechanics (three
+differentiated micro-cells, unattended, capability-isolated), and
+VM-backed per-cell latency (on Workcell's colima runtime) all ran with
+no criterion firing. But the **credential authority the Warden exists to
+be** (mint a scoped, time-bound, revocable token) was tested only with a
+docker-mount stand-in; the real GitHub token behavior (Step 4) never
+ran. So commit to Phase 1 is **conditional on a Step 4 gate** with a
+stated falsifier — see [`docs/spike-results.md`](docs/spike-results.md).
+Step 4 is gated on creating a GitHub App via
 [`docs/spike-github-app-setup.md`](docs/spike-github-app-setup.md).
 
 A premise stress-test ([`docs/premise-test.md`](docs/premise-test.md))
